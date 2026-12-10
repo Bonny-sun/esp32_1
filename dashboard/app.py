@@ -1737,8 +1737,12 @@ async def spc_page(device: str = "") -> None:
         ui.echart(
             {
                 "tooltip": {"trigger": "axis"},
-                "legend": {"data": [LABEL[m], "管制外讀值"]},
-                "grid": {"left": 50, "right": 45, "top": 50, "bottom": 60},
+                # Pinned explicitly — a user screenshot showed it rendering
+                # right on top of the rotated x-axis labels instead of
+                # where a bare {"data": [...]} (no position) was expected
+                # to put it, on a chart this short (h-64).
+                "legend": {"data": [LABEL[m], "管制外讀值"], "top": 0},
+                "grid": {"left": 50, "right": 45, "top": 55, "bottom": 75},
                 "xAxis": {
                     "type": "category",
                     "data": labels,
@@ -1767,7 +1771,13 @@ async def spc_page(device: str = "") -> None:
                         "markLine": {
                             "symbol": "none",
                             "silent": True,
-                            "label": {"fontSize": 10, "position": "insideEndTop"},
+                            # Left side, not right: a breach tends to show
+                            # up late in whatever window is selected (the
+                            # most recent readings), which is the RIGHT
+                            # edge of this chart — an insideEndTop label
+                            # there collided with the very readings it was
+                            # labelling, per a user screenshot.
+                            "label": {"fontSize": 10, "position": "insideStartTop"},
                             "data": [
                                 {
                                     "name": "CL", "yAxis": round(cl, 2),
@@ -1791,13 +1801,13 @@ async def spc_page(device: str = "") -> None:
                         "name": "管制外讀值",
                         "type": "scatter",
                         "data": ooc_vals,
-                        "symbolSize": 10,
+                        "symbolSize": 7,
                         "color": "#dc2626",
                         "z": 10,
                     },
                 ],
             }
-        ).classes("w-full h-64")
+        ).classes("w-full h-72")
         ui.label(
             f"＊中心線與管制界限以目前選取的「{state['range_label']}」資料範圍計算，"
             "並非固定的獨立基準期間；溫濕度本身有日夜週期，此圖用途是示範管制圖技術，"
@@ -1849,12 +1859,12 @@ async def spc_page(device: str = "") -> None:
         ui.echart(
             {
                 "tooltip": {"trigger": "axis"},
-                "legend": {"data": ["單時段占比", "累積百分比"]},
-                "grid": {"left": 45, "right": 20, "top": 35, "bottom": 50},
+                "legend": {"data": ["單時段占比", "累積百分比"], "top": 0},
+                "grid": {"left": 45, "right": 20, "top": 40, "bottom": 55},
                 "xAxis": {
                     "type": "category",
                     "data": categories,
-                    "axisLabel": {"interval": 0, "rotate": 0},
+                    "axisLabel": {"interval": 0, "rotate": 0, "margin": 12},
                 },
                 "yAxis": {
                     "type": "value", "min": 0, "max": 100,
@@ -1895,7 +1905,7 @@ async def spc_page(device: str = "") -> None:
                     },
                 ],
             }
-        ).classes("w-full h-64")
+        ).classes("w-full h-72")
         if rest_count:
             ui.label(
                 f"「其他」合併了占比最小的 {len(by_hour) - TOP_N} 個時段，共 {rest_count} 件。"
