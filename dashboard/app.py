@@ -1670,31 +1670,58 @@ async def spc_page(device: str = "") -> None:
             return
 
         cl = float(series.mean())
-        sigma = float(series.std(ddof=0))
-        ucl, lcl = cl + 3 * sigma, cl - 3 * sigma
+
+        # Two different sigmas, two different questions — conflating them
+        # was the actual bug here. sigma_within (average moving range / d2,
+        # the standard individuals-chart estimator — d2=1.128 for n=2) only
+        # sees point-to-point noise, so it's blind to slow drift (e.g. the
+        # day/night cycle) and is what control limits and Cpk are supposed
+        # to use. sigma_overall (plain sample stdev) sees everything
+        # including that drift, which is what Ppk is supposed to use. Using
+        # sigma_overall for both — as this used to — makes control limits
+        # drift-inflated (too wide to ever flag anything) and mislabels the
+        # resulting capability number "Cpk" when it's actually Ppk.
+        moving_range = series.diff().abs().dropna()
+        sigma_within = float(moving_range.mean()) / 1.128 if len(moving_range) else 0.0
+        sigma_overall = float(series.std(ddof=1)) if len(series) > 1 else 0.0
+
+        ucl, lcl = cl + 3 * sigma_within, cl - 3 * sigma_within
         unit = UNIT.get(m, "")
 
         thr = load_thresholds(state["device_id"]).get(m) or {}
         usl, lsl = thr.get("max_val"), thr.get("min_val")
-        cpk = None
-        if thr.get("enabled") and usl is not None and lsl is not None and sigma > 0:
-            cpk = min((float(usl) - cl) / (3 * sigma), (cl - float(lsl)) / (3 * sigma))
+        cpk = ppk = None
+        if thr.get("enabled") and usl is not None and lsl is not None:
+            usl_f, lsl_f = float(usl), float(lsl)
+            if sigma_within > 0:
+                cpk = min((usl_f - cl) / (3 * sigma_within), (cl - lsl_f) / (3 * sigma_within))
+            if sigma_overall > 0:
+                ppk = min((usl_f - cl) / (3 * sigma_overall), (cl - lsl_f) / (3 * sigma_overall))
 
         ooc_mask = (series > ucl) | (series < lcl)
         ooc_count = int(ooc_mask.sum())
+        ooc_pct = ooc_count / len(series) * 100
 
         with ui.row().classes("w-full flex-wrap gap-3"):
             kpi_card(f"平均{LABEL[m]}", f"{cl:.1f}{unit}")
             kpi_card(
-                "管制外點數", str(ooc_count),
+                "管制外點數", f"{ooc_count} ({ooc_pct:.0f}%)",
                 "text-red-600" if ooc_count else "text-gray-800",
             )
             if cpk is not None:
-                kpi_card("製程能力指標 Cpk", f"{cpk:.2f}", badge=cpk_status(cpk))
+                kpi_card(
+                    "製程能力指標 Cpk", f"{cpk:.2f}", badge=cpk_status(cpk),
+                    note="短期變異（組內，逐點波動）",
+                )
             else:
                 kpi_card(
                     "製程能力指標 Cpk", "—", "text-gray-400",
                     note="此裝置尚未設定警戒門檻",
+                )
+            if ppk is not None:
+                kpi_card(
+                    "製程績效指標 Ppk", f"{ppk:.2f}", badge=cpk_status(ppk),
+                    note="長期變異（整體，含飄移趨勢）",
                 )
 
         labels = [t.strftime("%m-%d %H:%M") for t in series.index]
@@ -1801,7 +1828,16 @@ async def spc_page(device: str = "") -> None:
                         "name": "管制外讀值",
                         "type": "scatter",
                         "data": ooc_vals,
-                        "symbolSize": 7,
+                        # Smaller and semi-transparent on purpose: with
+                        # sigma_within-based limits a drifting metric can
+                        # flag a large fraction of points (not just the
+                        # rare one-off this looked like before), and a wall
+                        # of full-size opaque dots turned the chart into a
+                        # solid red smear. This keeps individual points
+                        # readable while the underlying line is still the
+                        # thing a viewer traces.
+                        "symbolSize": 5,
+                        "itemStyle": {"opacity": 0.55},
                         "color": "#dc2626",
                         "z": 10,
                     },
@@ -1810,8 +1846,9 @@ async def spc_page(device: str = "") -> None:
         ).classes("w-full h-72")
         ui.label(
             f"＊中心線與管制界限以目前選取的「{state['range_label']}」資料範圍計算，"
-            "並非固定的獨立基準期間；溫濕度本身有日夜週期，此圖用途是示範管制圖技術，"
-            "不代表環境資料完全符合穩態製程假設。"
+            "並非固定的獨立基準期間。管制界限與 Cpk 用組內（逐點）變異，只對短期波動敏感；"
+            "Ppk 用整體變異，連日夜漂移這類長期趨勢也算進去——兩者出現落差（例如 Cpk 高、"
+            "Ppk 低）代表製程短期穩定，但長期有真實的漂移，不是計算錯誤。"
         ).classes("text-xs text-gray-400")
 
     @ui.refreshable
@@ -1837,27 +1874,23 @@ async def spc_page(device: str = "") -> None:
             ui.label("這個範圍內這個項目沒有異常紀錄可供分析。").classes("text-gray-500")
             return
 
-        by_hour = an["ts"].dt.hour.value_counts().sort_values(ascending=False)
-        total = int(by_hour.sum())
-
-        # A real Pareto chart names the "vital few" — too many categories
-        # (up to 24 here, one per hour) defeats that and was also what
-        # made every label collide on a phone-width chart. Cap to the
-        # busiest TOP_N hours and fold the rest into one 其他 bar, same
-        # idea as any textbook Pareto chart with a long tail of one-off
-        # categories.
-        TOP_N = 8
-        top = by_hour.iloc[:TOP_N]
-        rest_count = int(by_hour.iloc[TOP_N:].sum())
+        # Grouping by the individual hour (24 possible categories) spread
+        # counts thin enough that "其他" (the folded long tail) ended up
+        # the biggest bar most of the time — 5-6 成 of the total — which
+        # defeats the point of a Pareto chart (naming a concentrated
+        # "vital few", not "everything is roughly equally rare"). 4-hour
+        # blocks (6 categories, still a time-of-day story) concentrate
+        # enough real counts per bar that 其他 stays genuinely small.
+        block_hour = (an["ts"].dt.hour // 4) * 4
+        by_block = block_hour.value_counts().sort_values(ascending=False)
+        total = int(by_block.sum())
 
         categories: list[str] = []
         counts: list[int] = []
-        for hour, count in top.items():
-            categories.append(f"{hour}時")
+        for start, count in by_block.items():
+            end = (start + 4) % 24
+            categories.append(f"{start:02d}-{end:02d}時")
             counts.append(int(count))
-        if rest_count:
-            categories.append("其他")
-            counts.append(rest_count)
 
         cum_data: list[float] = []
         cum = 0.0
@@ -1919,10 +1952,6 @@ async def spc_page(device: str = "") -> None:
                 ],
             }
         ).classes("w-full h-72")
-        if rest_count:
-            ui.label(
-                f"「其他」合併了占比最小的 {len(by_hour) - TOP_N} 個時段，共 {rest_count} 件。"
-            ).classes("text-xs text-gray-400")
 
     def refresh_all():
         control_chart_section.refresh()

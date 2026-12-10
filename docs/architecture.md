@@ -1942,3 +1942,44 @@ exact version in code would have gone stale before merge.
   tighter than this device's real environment, not a recurring
   time-of-day problem. Told to the user as a candidate's instinct worth
   having confirmed, not asserted on sight.
+* **2026-12-10 (yet later) — Fixed a real statistical bug on `/spc`: Cpk was
+  actually Ppk, and the Pareto chart's "其他" bucket usually won.** Caught
+  by an outside technical review the user asked us to evaluate before
+  acting on it; both points checked out as genuine, not nitpicking.
+  1. **Cpk/Ppk conflation.** `control_chart_section()` used one sigma —
+     `series.std(ddof=0)`, the overall/population stdev — for both the
+     UCL/LCL control limits and the capability number labelled "Cpk".
+     Temperature has a real, slow diurnal drift, and overall sigma
+     includes that drift, so the limits came out drift-inflated (wide
+     enough that a live device showed 0 out-of-control points) and the
+     capability number was, by standard SPC/AIAG definition, actually
+     **Ppk** (long-term/overall variation), not Cpk (short-term/within
+     variation) — mislabelled, not just imprecise. Fixed by computing
+     both sigmas properly: `sigma_within` from the average absolute
+     moving range divided by the individuals-chart constant d2=1.128
+     (control limits + Cpk use this — blind to slow drift on purpose),
+     and `sigma_overall` from the plain sample stdev, `ddof=1` (a new,
+     separate Ppk card uses this). A real gap between the two numbers
+     (Cpk high, Ppk low) is the textbook-correct signal for "stable
+     short-term, drifting long-term" — not a bug, and now visible
+     instead of hidden behind one mislabelled number.
+  2. **Visual-density risk from fix #1, not in the original review.**
+     Switching control limits to the tighter `sigma_within` was expected
+     to turn near-zero out-of-control points into a much larger
+     fraction on some devices — confirmed once implemented, the "管制外
+     點數" KPI now also shows the percentage alongside the count. Full-
+     size opaque scatter dots for every one of those points would have
+     turned the chart into a solid red smear, so the out-of-control
+     marker's `symbolSize` was shrunk (7→5) and given `opacity: 0.55`
+     ahead of shipping, rather than waiting for a screenshot to catch it.
+  3. **Pareto "其他" bucket dominating.** Grouping anomalies by individual
+     hour-of-day (up to 24 categories) spread counts thin enough that
+     the folded "其他" tail was typically the single biggest bar —
+     defeating a Pareto chart's actual purpose of naming a concentrated
+     "vital few". Fixed by grouping into 4-hour blocks (6 categories
+     instead of up to 24) — still tells a time-of-day story, but each
+     bar now holds enough real counts that there's no long tail left to
+     fold away.
+  Not independently re-verified against the live device beyond the repo's
+  own lint/test suite — no browser/NiceGUI rendering available in this
+  session, same limitation as the earlier phone-screenshot rounds above.
