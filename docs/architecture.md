@@ -2082,3 +2082,31 @@ exact version in code would have gone stale before merge.
   genuine methodology decision with real trade-offs, not a bug with one
   obviously-correct fix — left to the user to decide which direction (if
   any) they want, rather than picking one unasked.
+* **2026-12-11 (later) — Decided the out-of-control-% question above: a
+  prominent inline warning, not a methodology change.** Asked for a
+  recommendation, given the real options were (a) a warning note only,
+  (b) a fixed calibration/baseline period, (c) EWMA/CUSUM. Went with (a):
+  (b) needs a real answer to "what counts as a stable baseline period"
+  for a metric with a genuine daily cycle and occasional step changes —
+  not an obvious one, and picking one unilaterally for a portfolio demo
+  would overstate confidence in that choice; (c) is a bigger rebuild of
+  the chart's own logic and still doesn't resolve the real issue (a
+  deterministic daily cycle isn't the kind of drift EWMA/CUSUM are built
+  to detect — they're for shifts in an otherwise-stationary process).
+  (a) is proportionate to what this page actually is (a demonstration of
+  SPC technique on environmental data, already caveated as such), fixes
+  the "loses judgement power" complaint honestly without overclaiming a
+  method, and is reversible if the user later wants (b) or (c) instead.
+  Implemented: when the out-of-control percentage exceeds 20%, an amber
+  banner now explains plainly that this usually means the window's own
+  real movement (day/night cycle, a step change) exceeds the point-to-
+  point noise control limits are based on — i.e. the chart is flagging
+  the window's trend, not dozens of independent anomalies — rather than
+  leaving a wall of red dots to speak for itself.
+  The Pareto grouping question (4-hour blocks vs. over/under-threshold
+  type) was left as-is: a flat distribution across time blocks is itself
+  a valid, already-logged diagnostic conclusion (no time-of-day pattern,
+  points at the threshold being too tight generally), and the only
+  alternative grouping the schema supports is a 2-category split that
+  wouldn't obviously carry more information — not changed without a
+  specific reason to prefer it over the existing reading.

@@ -1733,6 +1733,27 @@ async def spc_page(device: str = "") -> None:
                     note="長期變異（整體，含飄移趨勢）",
                 )
 
+        # sigma_within only sees point-to-point noise, so when the metric's
+        # real movement over the window (day/night cycle, a step change)
+        # is bigger than that noise, a large share of points end up
+        # "out of control" — not because each one is an isolated event,
+        # but because the whole window drifted past a narrow band. A
+        # control chart is supposed to flag the rare exception; past this
+        # point it's flagging the window's own trend instead, which is
+        # worth saying plainly rather than leaving a wall of red dots to
+        # speak for itself.
+        if ooc_pct > 20:
+            with ui.row().classes(
+                "w-full items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2"
+            ):
+                ui.icon("warning", color="amber-600").classes("mt-0.5 text-base")
+                ui.label(
+                    f"管制外比例偏高（{ooc_pct:.0f}%）：通常代表這段期間本身的真實變化"
+                    "（例如日夜溫度循環、階梯式跳動）大過逐點雜訊估計出的管制界限寬度，"
+                    "而不是真的有這麼多筆各自獨立的異常讀值。請把它當成「這段期間本身"
+                    "不是穩態」的訊號來解讀，而非逐一核對每個紅點代表的事件。"
+                ).classes("text-xs text-amber-800")
+
         labels = [t.strftime("%m-%d %H:%M") for t in series.index]
         vals = [round(float(v), 2) for v in series.values]
         ooc_vals = [
