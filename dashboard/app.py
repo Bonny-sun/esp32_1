@@ -1690,7 +1690,7 @@ async def spc_page(device: str = "") -> None:
 
         thr = load_thresholds(state["device_id"]).get(m) or {}
         usl, lsl = thr.get("max_val"), thr.get("min_val")
-        cpk = ppk = None
+        cpk = ppk = usl_f = lsl_f = None
         if thr.get("enabled") and usl is not None and lsl is not None:
             usl_f, lsl_f = float(usl), float(lsl)
             if sigma_within > 0:
@@ -1709,8 +1709,17 @@ async def spc_page(device: str = "") -> None:
                 "text-red-600" if ooc_count else "text-gray-800",
             )
             if cpk is not None:
+                cpk_badge = cpk_status(cpk)
+                # A green "良好" next to a red Ppk is exactly the "stable
+                # short-term, drifting long-term" case the footnote below
+                # explains — but a viewer who only glances at the colour
+                # sees "良好" and nothing else. Flag that specific
+                # contradiction instead of leaving a plain green badge
+                # that reads as "no problem" on its own.
+                if cpk_badge[1] == "green" and ppk is not None and cpk_status(ppk)[1] == "red":
+                    cpk_badge = ("僅短期穩定", "amber")
                 kpi_card(
-                    "製程能力指標 Cpk", f"{cpk:.2f}", badge=cpk_status(cpk),
+                    "製程能力指標 Cpk", f"{cpk:.2f}", badge=cpk_badge,
                     note="短期變異（組內，逐點波動）",
                 )
             else:
@@ -1732,6 +1741,10 @@ async def spc_page(device: str = "") -> None:
         ]
 
         nums = [*vals, round(ucl, 2), round(lcl, 2)]
+        if usl_f is not None:
+            nums.append(round(usl_f, 2))
+        if lsl_f is not None:
+            nums.append(round(lsl_f, 2))
         y_lo, y_hi = min(nums), max(nums)
         pad = (y_hi - y_lo) * 0.08 or 1
 
@@ -1761,6 +1774,44 @@ async def spc_page(device: str = "") -> None:
                 "}"
             )
 
+        # "end" position lands just past the line's right end — in the
+        # grid's right margin, widened below specifically to hold it — so
+        # the label sits right next to its own line (unlike the earlier
+        # fixed-corner text block) without being able to land on top of
+        # the data, which is confined to the grid's interior. USL/LSL
+        # (when this device has a threshold configured) use the same
+        # mechanism, in a different colour so they read as "the spec
+        # limits Cpk compares against", distinct from CL/UCL/LCL.
+        mark_lines = [
+            {
+                "name": "CL", "yAxis": round(cl, 2),
+                "lineStyle": {"color": "#94a3b8", "type": "dashed", "width": 1},
+                "label": {"color": "#64748b", "formatter": "CL {c}"},
+            },
+            {
+                "name": "UCL", "yAxis": round(ucl, 2),
+                "lineStyle": {"color": "#dc2626", "type": "dashed", "width": 1},
+                "label": {"color": "#dc2626", "formatter": "UCL {c}"},
+            },
+            {
+                "name": "LCL", "yAxis": round(lcl, 2),
+                "lineStyle": {"color": "#dc2626", "type": "dashed", "width": 1},
+                "label": {"color": "#dc2626", "formatter": "LCL {c}"},
+            },
+        ]
+        if usl_f is not None:
+            mark_lines.append({
+                "name": "USL", "yAxis": round(usl_f, 2),
+                "lineStyle": {"color": "#16a34a", "type": "dotted", "width": 1},
+                "label": {"color": "#16a34a", "formatter": "USL {c}"},
+            })
+        if lsl_f is not None:
+            mark_lines.append({
+                "name": "LSL", "yAxis": round(lsl_f, 2),
+                "lineStyle": {"color": "#16a34a", "type": "dotted", "width": 1},
+                "label": {"color": "#16a34a", "formatter": "LSL {c}"},
+            })
+
         ui.echart(
             {
                 "tooltip": {"trigger": "axis"},
@@ -1769,7 +1820,7 @@ async def spc_page(device: str = "") -> None:
                 # where a bare {"data": [...]} (no position) was expected
                 # to put it, on a chart this short (h-64).
                 "legend": {"data": [LABEL[m], "管制外讀值"], "top": 0},
-                "grid": {"left": 50, "right": 45, "top": 55, "bottom": 75},
+                "grid": {"left": 50, "right": 70, "top": 55, "bottom": 75},
                 "xAxis": {
                     "type": "category",
                     "data": labels,
@@ -1795,81 +1846,32 @@ async def spc_page(device: str = "") -> None:
                         "smooth": True,
                         "showSymbol": False,
                         "color": COLOR.get(m, "#2563eb"),
-                        # No inline label on these lines any more — CL/UCL/
-                        # LCL sit right where a stable-ish process's own
-                        # readings spend most of their time by definition,
-                        # so *any* fixed on-chart position (tried both
-                        # insideEndTop and insideStartTop) eventually lands
-                        # on top of the data it's meant to annotate, per a
-                        # user screenshot. The values are shown once instead,
-                        # in the fixed-position graphic text block below,
-                        # which can't collide with data since it isn't
-                        # placed in data coordinates.
                         "markLine": {
                             "symbol": "none",
                             "silent": True,
-                            "label": {"show": False},
-                            "data": [
-                                {
-                                    "name": "CL", "yAxis": round(cl, 2),
-                                    "lineStyle": {"color": "#94a3b8", "type": "dashed", "width": 1},
-                                },
-                                {
-                                    "name": "UCL", "yAxis": round(ucl, 2),
-                                    "lineStyle": {"color": "#dc2626", "type": "dashed", "width": 1},
-                                },
-                                {
-                                    "name": "LCL", "yAxis": round(lcl, 2),
-                                    "lineStyle": {"color": "#dc2626", "type": "dashed", "width": 1},
-                                },
-                            ],
+                            "label": {"fontSize": 10, "position": "end"},
+                            "data": mark_lines,
                         },
                     },
                     {
                         "name": "管制外讀值",
                         "type": "scatter",
                         "data": ooc_vals,
-                        # Smaller and semi-transparent on purpose: with
-                        # sigma_within-based limits a drifting metric can
-                        # flag a large fraction of points (not just the
-                        # rare one-off this looked like before), and a wall
-                        # of full-size opaque dots turned the chart into a
-                        # solid red smear. This keeps individual points
-                        # readable while the underlying line is still the
-                        # thing a viewer traces.
-                        "symbolSize": 5,
-                        "itemStyle": {"opacity": 0.55},
+                        # A compromise, not a final answer: too big/opaque
+                        # and a high out-of-control fraction turns into a
+                        # solid red smear (what size 7/opacity 1 looked
+                        # like); too small/faint and the points become hard
+                        # to see against the line at all (what size
+                        # 5/opacity 0.55 turned out to be, per a user
+                        # screenshot) — this is a middle ground, not a
+                        # guarantee it reads well at every out-of-control
+                        # percentage.
+                        "symbolSize": 7,
+                        "itemStyle": {"opacity": 0.65},
                         "color": "#dc2626",
                         "z": 10,
                     },
                 ],
-                # Fixed screen position (not data coordinates), so it can't
-                # ever land on top of the line it's labelling the way the
-                # old per-line inline labels did.
-                "graphic": {
-                    "elements": [
-                        {
-                            "type": "text",
-                            "right": 8,
-                            "top": 30,
-                            "z": 100,
-                            "style": {
-                                "rich": {
-                                    "cl": {"fill": "#64748b", "lineHeight": 14},
-                                    "ucl": {"fill": "#dc2626", "lineHeight": 14},
-                                    "lcl": {"fill": "#dc2626", "lineHeight": 14},
-                                },
-                                "text": (
-                                    f"{{cl|CL {cl:.2f}}}\n"
-                                    f"{{ucl|UCL {ucl:.2f}}}\n"
-                                    f"{{lcl|LCL {lcl:.2f}}}"
-                                ),
-                                "fontSize": 10,
-                                "align": "right",
-                            },
-                        },
-                    ],
-                },
             }
         ).classes("w-full h-72")
         ui.label(
@@ -1934,7 +1936,7 @@ async def spc_page(device: str = "") -> None:
             {
                 "tooltip": {"trigger": "axis"},
                 "legend": {"data": ["單時段占比", "累積百分比"], "top": 0},
-                "grid": {"left": 45, "right": 20, "top": 40, "bottom": 70},
+                "grid": {"left": 45, "right": 45, "top": 40, "bottom": 70},
                 "xAxis": {
                     "type": "category",
                     "data": categories,
@@ -1944,28 +1946,30 @@ async def spc_page(device: str = "") -> None:
                     # screenshot.
                     "axisLabel": {"interval": 0, "rotate": 40, "fontSize": 10, "margin": 10},
                 },
-                "yAxis": {
-                    "type": "value", "min": 0, "max": 100,
-                    "axisLabel": {"formatter": "{value}%"},
-                },
+                # Two y-axes, not one shared 0-100% axis: with only 6
+                # categories a single bar rarely reaches much past ~20%,
+                # so sharing the cumulative line's 0-100% axis left most of
+                # the chart's vertical space empty above the bars — a
+                # user screenshot showed this as a big blank area. Axis 0
+                # auto-scales to the bars' own range (0 to whatever's
+                # actually there); axis 1 stays a fixed 0-100% for the
+                # cumulative line, which is what the 80% reference line
+                # and its label now belong to as well.
+                "yAxis": [
+                    {"type": "value", "min": 0, "axisLabel": {"formatter": "{value}%"}},
+                    {
+                        "type": "value", "min": 0, "max": 100, "position": "right",
+                        "axisLabel": {"formatter": "{value}%"},
+                    },
+                ],
                 "series": [
                     {
                         "name": "單時段占比", "type": "bar", "data": pct_data, "color": "#2563eb",
                         "label": {"show": True, "position": "top", "fontSize": 10,
                                   "formatter": "{c}%"},
-                        # the classic Pareto 80/20 reference line — the one
-                        # annotation actually worth labelling, rather than
-                        # labelling every cumulative point (which is what
-                        # overlapped into unreadable mush before).
-                        "markLine": {
-                            "symbol": "none", "silent": True,
-                            "lineStyle": {"color": "#94a3b8", "type": "dashed", "width": 1},
-                            "label": {"color": "#64748b", "formatter": "80%", "position": "insideEndTop"},
-                            "data": [{"yAxis": 80}],
-                        },
                     },
                     {
-                        "name": "累積百分比", "type": "line", "data": cum_data,
+                        "name": "累積百分比", "type": "line", "data": cum_data, "yAxisIndex": 1,
                         "color": "#0d9488", "symbolSize": 7,
                         # only the last point (100%) and the point where the
                         # cumulative line first crosses 80% get a direct
@@ -1979,6 +1983,18 @@ async def spc_page(device: str = "") -> None:
                                 "?p.value+'%':'';"
                                 "}"
                             ),
+                        },
+                        # the classic Pareto 80/20 reference line — the one
+                        # annotation actually worth labelling, rather than
+                        # labelling every cumulative point (which is what
+                        # overlapped into unreadable mush before). Belongs
+                        # on this series (axis 1, the 0-100% one) now that
+                        # the bars have their own separate axis.
+                        "markLine": {
+                            "symbol": "none", "silent": True,
+                            "lineStyle": {"color": "#94a3b8", "type": "dashed", "width": 1},
+                            "label": {"color": "#64748b", "formatter": "80%", "position": "insideEndTop"},
+                            "data": [{"yAxis": 80}],
                         },
                     },
                 ],
@@ -2029,7 +2045,7 @@ async def spc_page(device: str = "") -> None:
 
         with ui.card().classes(SECTION_CARD_CLASSES).props("flat"):
             ui.label("異常時段分布（柏拉圖）").classes("text-lg font-semibold")
-            ui.label("依小時分組的警戒觸發次數，由多到少排列。").classes("text-sm text-gray-500")
+            ui.label("依 4 小時時段分組的警戒觸發次數，由多到少排列。").classes("text-sm text-gray-500")
             # This "異常" is a different thing from the control chart's own
             # "管制外點數" above — easy to read the two numbers side by side
             # on one page and assume they're counting the same thing, so

@@ -2016,3 +2016,69 @@ exact version in code would have gone stale before merge.
   Not independently re-verified live in this session (no browser/NiceGUI
   rendering available here, same limitation as every prior phone-screenshot
   round) — the user will re-check on their own phone after this deploys.
+* **2026-12-11 — Real device testing (temperature + humidity, all three
+  ranges) on `/spc` surfaced five more issues**, this time via a technical
+  review the user ran the live page through and asked us to evaluate first
+  rather than just implement. Four were clear, scoped fixes; the fifth
+  (control limits too tight to be useful — see below) was flagged but
+  deliberately **not** acted on without the user's own call, since every
+  fix for it is a real methodology change, not a bug fix.
+  1. **Cpk's "良好" badge reads as "no problem" even when Ppk says
+     otherwise.** Real example: Cpk 2.52 "良好" right next to Ppk 0.27
+     "不足" on the same screen — a viewer who only glances at the colour
+     sees green and stops there. Fixed: when Cpk's own badge would be
+     green *and* Ppk's badge is red, Cpk's badge is overridden to "僅短期
+     穩定" (amber) instead of a plain "良好" — flagging that specific
+     contradiction rather than changing the textbook Cpk thresholds
+     themselves.
+  2. **The chart never showed the spec limits Cpk is actually computed
+     against.** CL/UCL/LCL were drawn, but USL/LSL (the `/admin` threshold
+     band Cpk/Ppk compare the center line to) weren't on the chart at all
+     — no way to see where those numbers in the KPI cards actually came
+     from. Fixed: added USL/LSL as green dotted markLines (when the
+     device has a threshold configured), visually distinct from the red
+     UCL/LCL and grey CL.
+  3. **CL/UCL/LCL labels still collided with the data**, differently from
+     the layout fix above. That fix moved the labels into one fixed
+     corner text block specifically so they couldn't land on the data —
+     but that also broke the complaint behind *this* round: the labels no
+     longer lined up with their own dashed lines, which is a real
+     usability loss on its own, not just cosmetic. Fixed properly this
+     time: per-line labels again, each positioned at its own line's right
+     end (`position: "end"`), with the chart's right margin widened
+     specifically to give them room — so a label still sits next to its
+     own line, but the data itself is confined to the grid's interior and
+     can never reach into that margin to collide with it.
+  4. **Pareto chart's 6 category bars left most of the chart blank.**
+     Root cause: bars and the cumulative line shared one 0-100% axis, but
+     with only 6 categories a single bar rarely passes ~20%, so most of
+     the chart's height above the bars was empty space with nothing but
+     the diagonal cumulative line passing through it. Fixed by giving the
+     bars their own auto-scaled axis (0 to whatever the data actually
+     reaches) and keeping the cumulative line on its own fixed 0-100%
+     axis — the textbook two-axis Pareto chart layout. The 80% reference
+     line/label moved to the cumulative line's own axis along with it.
+     Also fixed a stale caption left over from the earlier hour→4-hour
+     rebinning: it still said "依小時分組" after the grouping had already
+     changed to 4-hour blocks.
+  5. **Out-of-control scatter dots were barely visible** after the
+     previous round shrank them (size 7→5, opacity 1→0.55) to avoid a
+     "red smear" once sigma_within could flag a large fraction of points
+     — overcorrected the other way. Bumped back up to size 7 / opacity
+     0.65 as a middle ground; noted in the code that this is a judgment
+     call, not a fix guaranteed to read well at every out-of-control
+     percentage.
+  **Not acted on — needs the user's own call, not a unilateral fix:**
+  the review's most significant point was that control limits computed
+  from sigma_within are currently so tight (UCL/LCL roughly ±0.6°C)
+  relative to this device's real daily swings (which include step changes
+  of several degrees, not just a smooth cycle) that 67-79% of points in a
+  7-day window land "out of control" — a control chart is supposed to
+  flag the rare exception, not the majority of readings, so this currently
+  undercuts the chart's own point. Every real fix (computing limits from
+  a fixed calibration/baseline period instead of whatever range is
+  currently selected; detrending the diurnal cycle before charting;
+  switching to EWMA/CUSUM, which are built for drifting processes) is a
+  genuine methodology decision with real trade-offs, not a bug with one
+  obviously-correct fix — left to the user to decide which direction (if
+  any) they want, rather than picking one unasked.
