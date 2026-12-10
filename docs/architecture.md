@@ -2110,3 +2110,18 @@ exact version in code would have gone stale before merge.
   alternative grouping the schema supports is a 2-category split that
   wouldn't obviously carry more information — not changed without a
   specific reason to prefer it over the existing reading.
+* **2026-12-11 (yet later) — Real-device screenshot showed the new USL/
+  LSL lines (above) stretching the control chart's y-axis far wider than
+  the data needs.** This device's real numbers: USL 31 / LSL 22, but the
+  actual readings (and CL/UCL/LCL) never leave roughly 26-33 — a real
+  capability margin, consistent with its Cpk being 2.5. Drawing LSL
+  unconditionally forced the axis open all the way down to 22, squashing
+  the actual data into the top ~60% of the chart with a big dead zone
+  below it — the same kind of wasted-space problem the Pareto dual-axis
+  fix solved a few entries up, just reintroduced from a different cause
+  this time. Fixed: the axis now only stretches to include a spec limit
+  if it's within a modest reach (25% of the data's own span) of the
+  existing range; past that, the spec line is left to simply not render
+  rather than dragging the whole chart's resolution down with it — which
+  is itself informationally correct (a spec limit that far from the
+  actual readings isn't a near-term concern) rather than a loss.

@@ -1762,11 +1762,21 @@ async def spc_page(device: str = "") -> None:
         ]
 
         nums = [*vals, round(ucl, 2), round(lcl, 2)]
-        if usl_f is not None:
-            nums.append(round(usl_f, 2))
-        if lsl_f is not None:
-            nums.append(round(lsl_f, 2))
         y_lo, y_hi = min(nums), max(nums)
+        span = (y_hi - y_lo) or 1
+        # Stretch to include USL/LSL only if that's a modest reach, not
+        # however far away it happens to be. A device with real capability
+        # margin (this one: Cpk 2.5) can easily have a spec limit far
+        # outside where the readings and control limits ever go — forcing
+        # the axis open that wide just to fit it then squashes the actual
+        # data into a sliver at the top (or bottom) of the chart, on a
+        # real device with USL/LSL 31/22 against data that stays in
+        # 26-33. Past this reach, the spec line simply doesn't render
+        # instead — which is itself the right signal ("the spec isn't
+        # anywhere near a real concern here"), not a bug to chase.
+        for bound in (usl_f, lsl_f):
+            if bound is not None and y_lo - span * 0.25 <= bound <= y_hi + span * 0.25:
+                y_lo, y_hi = min(y_lo, bound), max(y_hi, bound)
         pad = (y_hi - y_lo) * 0.08 or 1
 
         # Same label-thinning approach as the main page's own
