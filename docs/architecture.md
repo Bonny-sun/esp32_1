@@ -2125,3 +2125,37 @@ exact version in code would have gone stale before merge.
   rather than dragging the whole chart's resolution down with it — which
   is itself informationally correct (a spec limit that far from the
   actual readings isn't a near-term concern) rather than a loss.
+* **2026-12-11 (still later) — Pareto chart's cumulative line looked
+  wrong against its own first bar, from the dual-axis fix above.** The
+  user (again going through a technical review before acting) flagged
+  that the cumulative line's first point looked like it read ~5% while
+  the first bar read 20.8%, when by construction (verified: cum_data[0]
+  is literally pct_data[0], the running sum starts at the first value)
+  those two numbers are always equal. Not a calculation bug — the real
+  cause is the two y-axes rendering at different scales on the same
+  physical chart height: the bar axis auto-scales to the data (so a
+  20.8% bar can reach ~83% up the chart on a 0-25%-ish axis), while the
+  cumulative axis stays fixed 0-100% (so the same 20.8% value sits at
+  only 20.8% up the chart). With both axes' gridlines drawn, a reader
+  can easily reference the wrong axis's gridlines for the cumulative
+  line and conclude the two numbers disagree. Fixed by hiding the bar
+  axis's own gridlines, leaving only the cumulative axis's fixed
+  0/20/40/60/80/100% gridlines as the chart's one visual reference grid
+  — bars are still read via their own on-bar value labels, which were
+  already there regardless.
+  Two more points from the same review, evaluated and intentionally left
+  for later / not changed:
+  - **"The warning banner still makes the page look broken."** Real
+    concern, but the actual fix (a fixed calibration/baseline period,
+    e.g. "treat the first 3 days of the window as the baseline") is the
+    same methodology decision flagged a few entries up, now with a
+    concrete proposal from the user — worth doing, but still needs a
+    real answer for what a shorter-than-3-days window (e.g. the 24h
+    view) falls back to, so left as a follow-up rather than done
+    unprompted here.
+  - **"Blank space below the charts."** Plausible (the rotated-label
+    bottom margins were sized generously in an earlier round, from real
+    phone screenshots, and could plausibly have room to spare now), but
+    not acted on without a screenshot showing how much is actually left
+    — guessing a pixel value here risks re-opening the exact label-
+    clipping problem those margins were originally sized to fix.

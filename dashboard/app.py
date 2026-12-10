@@ -1987,7 +1987,26 @@ async def spc_page(device: str = "") -> None:
                 # cumulative line, which is what the 80% reference line
                 # and its label now belong to as well.
                 "yAxis": [
-                    {"type": "value", "min": 0, "axisLabel": {"formatter": "{value}%"}},
+                    # Left axis (bars) deliberately has no gridlines of its
+                    # own: with two y-axes on different scales sharing the
+                    # same physical height, a bar's value and the
+                    # cumulative line's equal-looking value land at
+                    # different heights (e.g. a bar reading 20.8% reaches
+                    # ~83% up the chart on a 0-25%-auto-scaled left axis,
+                    # while the cumulative line's own first point, also
+                    # 20.8%, sits at just 20.8% up the fixed 0-100% right
+                    # axis) — drawing both axes' gridlines at once makes it
+                    # look like the two series disagree on the same number.
+                    # Showing only the right axis's gridlines (a fixed,
+                    # consistent 0/20/40/60/80/100% scale) and relying on
+                    # the bars' own on-bar value labels for their numbers
+                    # avoids that illusion instead of trying to reconcile
+                    # two different scales' gridlines.
+                    {
+                        "type": "value", "min": 0,
+                        "axisLabel": {"formatter": "{value}%"},
+                        "splitLine": {"show": False},
+                    },
                     {
                         "type": "value", "min": 0, "max": 100, "position": "right",
                         "axisLabel": {"formatter": "{value}%"},
