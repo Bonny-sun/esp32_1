@@ -1816,6 +1816,30 @@ exact version in code would have gone stale before merge.
   repo for its own fix, without a ready-made patch — deliberately left
   out of scope for this repo, since `auto-stock-picker` is a separate
   project this repo doesn't own or maintain code in.
+* **2026-12-10 — Power BI reporting access.** User wants a one-page Power
+  BI dashboard built from this system's sensor data as a portfolio piece
+  for BI/data-analyst job applications. Power BI Desktop is Windows-only
+  and can't be run from this session — the actual report is built by the
+  user on their own machine; this repo's part is just the data-access
+  layer.
+  Added `sql/14_powerbi_reporting_role.sql`: a dedicated `powerbi_reader`
+  Postgres role for Power BI's native-Postgres-protocol connection to use,
+  instead of handing a desktop BI tool the `service_role` key (which
+  bypasses RLS entirely) or the raw superuser connection string.
+  `powerbi_reader` holds no privileges of its own — it's just made a
+  member of the existing `anon` role, so it automatically inherits
+  anon's GRANTs and satisfies every `for select to anon` RLS policy,
+  meaning it can see exactly what the public dashboard's anon key can
+  see (and, by the same mechanism, NOT `aqua_auth_log`, which has no
+  anon-read policy) — without re-deriving or duplicating that access
+  list by hand.
+  Proposed one-page dashboard content: 4 KPI cards (online device count,
+  latest temperature/humidity, this week's anomaly count), a
+  temperature/humidity trend line chart off `aqua_telemetry_hourly`
+  (pre-aggregated, not the raw table), an anomaly-count bar chart, and a
+  recent-anomalies detail table — all from tables/views this role can
+  already read. Not yet built in Power BI itself; that's the user's own
+  next step, on their own machine.
 * **2026-12-10 — Added a real `/spc` page (not just the Power BI
   mockup).** User is also targeting IE/manufacturing-quality job
   applications (prompted by reviewing an actual 104.com.tw posting for an
