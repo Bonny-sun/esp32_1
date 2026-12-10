@@ -1816,12 +1816,25 @@ async def spc_page(device: str = "") -> None:
 
     @ui.refreshable
     def pareto_section():
-        an = load_anomalies(state["device_id"])
+        # Must follow the same range_label the control chart above uses —
+        # load_anomalies() on its own has no date filter (just "most
+        # recent up to `limit` rows"), so without this the two charts on
+        # one page, sharing one range toggle, would silently show two
+        # different time windows: the control chart honouring "7 天" and
+        # this one quietly going back further. The limit is raised well
+        # past load_anomalies()'s own 1000-row default so a busy device's
+        # 30-day window isn't truncated before the date filter below even
+        # gets to run.
+        hours = RANGE_HOURS[state["range_label"]]
+        an = load_anomalies(state["device_id"], limit=5000)
         m = state["metric"]
         if not an.empty:
             an = an[an["metric"] == m]
+        if not an.empty:
+            cutoff = pd.Timestamp.now(tz="UTC").tz_convert(TZ) - pd.Timedelta(hours=hours)
+            an = an[an["ts"] >= cutoff]
         if an.empty:
-            ui.label("這個項目目前沒有異常紀錄可供分析。").classes("text-gray-500")
+            ui.label("這個範圍內這個項目沒有異常紀錄可供分析。").classes("text-gray-500")
             return
 
         by_hour = an["ts"].dt.hour.value_counts().sort_values(ascending=False)
@@ -1955,7 +1968,20 @@ async def spc_page(device: str = "") -> None:
 
         with ui.card().classes(SECTION_CARD_CLASSES).props("flat"):
             ui.label("異常時段分布（柏拉圖）").classes("text-lg font-semibold")
-            ui.label("依小時分組的管制外讀值次數，由多到少排列。").classes("text-sm text-gray-500")
+            ui.label("依小時分組的警戒觸發次數，由多到少排列。").classes("text-sm text-gray-500")
+            # This "異常" is a different thing from the control chart's own
+            # "管制外點數" above — easy to read the two numbers side by side
+            # on one page and assume they're counting the same thing, so
+            # say plainly that they aren't: this one counts /admin's
+            # manually-set threshold breaches (aqua_anomalies), the
+            # control chart counts breaches of the statistically-computed
+            # CL/UCL/LCL above, from this device's own recent data.
+            ui.label(
+                "＊這裡的「異常」是 /admin 設定的警戒門檻被觸發的次數，"
+                "跟上面管制圖的「管制外點數」是兩種不同的判斷標準——"
+                "管制圖看的是跟這台裝置自己最近的波動範圍比，這裡看的是有沒有"
+                "超出你手動設定的門檻值，兩者數字不一致是正常的。"
+            ).classes("text-xs text-gray-400")
             pareto_section()
 
         with ui.row().classes("w-full justify-end"):

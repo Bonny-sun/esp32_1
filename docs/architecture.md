@@ -1874,3 +1874,40 @@ exact version in code would have gone stale before merge.
   worse and isn't needed here).
   Nav order: 首頁 → 異常警戒 → **SPC製程管制** → AI預測 → AI問答 →
   後台設定 (user's own choice, between 異常警戒 and AI預測).
+* **2026-12-10 (later) — Fixed a real contradiction the user spotted on
+  `/spc`, not just a wording nit.** After the layout fixes (above), the
+  user asked "is this design OK, anywhere contradictory?" — a fair
+  question, and the answer was yes, on two counts:
+  1. **Scope mismatch between the two charts.** The control chart
+     honours the page's 24h/7d/30d range toggle; `pareto_section()`
+     didn't — it called `load_anomalies(device_id)` with no date filter
+     at all (that function's own contract is "most recent up to `limit`
+     rows", nothing about a time window), so selecting "7 天" only
+     narrowed the chart above it, while the Pareto chart below kept
+     showing however far back its 1000-row cap happened to reach. Two
+     charts sharing one visible toggle silently disagreeing about what
+     window it meant. Fixed: `pareto_section()` now filters by the same
+     `hours` the toggle sets, with the row limit raised to 5000 so a
+     busy device's 30-day window isn't truncated by `load_anomalies()`'s
+     own default cap before the date filter gets applied.
+  2. **Two different meanings of "異常" on one page, not distinguished.**
+     The control chart's "管制外點數" is a statistical breach of CL/UCL/
+     LCL computed from the device's own recent data; the Pareto chart's
+     counts are `/admin`'s manually-set threshold breaches
+     (`aqua_anomalies`) — a completely different, absolute definition.
+     Live example that surfaced this: 0 control-chart breaches alongside
+     500 Pareto-chart "anomalies" for the same device/metric/window,
+     which reads as contradictory unless that difference is stated. The
+     Pareto section's own caption previously even said "管制外讀值次數"
+     (borrowing the control chart's own term for a different thing).
+     Fixed: reworded to "警戒觸發次數", and added an explicit caption
+     under it saying plainly that the two counts use different criteria
+     and won't match — not a bug when they don't.
+  Also incidentally useful: once Cpk and the Pareto chart were both read
+  together on a live device, they told a consistent, correct story —
+  low Cpk (warning band narrower than natural variation) and anomalies
+  spread evenly across all hours of the day (no single time-of-day
+  pattern) both point the same way: the configured threshold is likely
+  tighter than this device's real environment, not a recurring
+  time-of-day problem. Told to the user as a candidate's instinct worth
+  having confirmed, not asserted on sight.
