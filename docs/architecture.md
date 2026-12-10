@@ -1874,7 +1874,38 @@ exact version in code would have gone stale before merge.
   worse and isn't needed here).
   Nav order: 首頁 → 異常警戒 → **SPC製程管制** → AI預測 → AI問答 →
   後台設定 (user's own choice, between 異常警戒 and AI預測).
-* **2026-12-10 (later) — Fixed a real contradiction the user spotted on
+* **2026-12-10 (later) — Two rounds of real-phone-screenshot fixes on
+  `/spc`.** The page above rendered fine in this session's own checks but
+  broke in three concrete ways on an actual phone, caught only because
+  the user tested it there and sent screenshots each time.
+  Round 1 (3 screenshots, right after the page shipped):
+  1. **Nav label too long.** `SPC製程管制` (5 chars) squeezed the mobile
+     footer tab bar next to 4-char siblings. Offered 3 shorter options;
+     user picked **`SPC管制`**.
+  2. **Control chart x-axis labels overlapping.** Fixed by reusing the
+     exact same tick-thinning `tick_formatter` the main page's own
+     `history_section()` already uses (show a label only at clean
+     interval boundaries), instead of relying on `hideOverlap` alone,
+     which wasn't enough at phone width.
+  3. **Pareto chart unreadable** — 24 hour-of-day categories plus a
+     cumulative-% label on every point, all colliding. Fixed by capping
+     to the top 8 hours + a folded "其他" bucket, and only labelling the
+     cumulative line at its 80%-crossing point and its final point (plus
+     an 80% reference `markLine`), not every point.
+  Round 2 (2 more screenshots, after Round 1 shipped): the legend was
+  still colliding with chart content on both charts — root cause was the
+  legend's default (unset) position rendering near the bottom of a short
+  (`h-64`) chart instead of a clearly separated top position. Fixed by
+  explicitly pinning `"legend": {"top": 0}` on both charts, widening the
+  grid's top/bottom margins, moving the control chart's `markLine` labels
+  from `insideEndTop` to `insideStartTop` (the right-side position was
+  colliding with the chart's own most-recent/right-edge breach markers),
+  shrinking the breach-marker `symbolSize` from 10 to 7, and growing both
+  charts from `h-64` to `h-72` to fit the larger margins without
+  squeezing the plot area. Could not verify either round live in this
+  session (no browser/NiceGUI rendering available here) — said so plainly
+  both times; the user re-checked on their own phone after each deploy.
+* **2026-12-10 (later still) — Fixed a real contradiction the user spotted on
   `/spc`, not just a wording nit.** After the layout fixes (above), the
   user asked "is this design OK, anywhere contradictory?" — a fair
   question, and the answer was yes, on two counts:
