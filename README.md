@@ -92,6 +92,12 @@ MQTT topic contract (`aquaponics/<site>/<device>/…`):
   for anomalies.
 - **Remote control** — pet skin and the pet's hot/cold expression thresholds
   are set from the dashboard via retained MQTT `cmd`.
+- **SPC view** (`/spc`) — a statistical-process-control lens on the same
+  telemetry: a control chart (center line + ±3σ limits, points outside
+  flagged), a Cpk card against the device's own `aqua_thresholds` band, and
+  a Pareto chart of which hour of day anomalies cluster in. Reuses
+  `aqua_telemetry_hourly`/`aqua_anomalies`/`aqua_thresholds` as-is — no new
+  tables or columns.
 
 ## Security
 

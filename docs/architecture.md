@@ -1840,3 +1840,37 @@ exact version in code would have gone stale before merge.
   recent-anomalies detail table — all from tables/views this role can
   already read. Not yet built in Power BI itself; that's the user's own
   next step, on their own machine.
+* **2026-12-10 — Added a real `/spc` page (not just the Power BI
+  mockup).** User is also targeting IE/manufacturing-quality job
+  applications (prompted by reviewing an actual 104.com.tw posting for an
+  "IE助理工程師(智慧製造專案推動)" role) and wanted the same SPC framing
+  (control chart, Cpk, Pareto) not just as a static Power BI demo but as a
+  genuinely live page on the deployed dashboard — a stronger interview
+  story ("I shipped this, not just mocked it up").
+  Deliberately a separate page from `/anomalies`, not folded into it:
+  `/anomalies` is the fleet-wide alarm log (what happened, when);
+  `/spc` is a statistical lens on one device+metric at a time (is this
+  behaving like a stable process, how much headroom is left). `/spc`
+  links to `/anomalies` for the full detail table rather than
+  duplicating it.
+  No schema change — reuses `aqua_telemetry_hourly` (for the control
+  chart; same `col = m if m in hist.columns else f"{m}_avg"` fallback
+  `history_section()` on the main page already uses, so it works
+  whether `load_history()` picked the raw or hourly table),
+  `aqua_anomalies` (grouped by `ts.dt.hour` for the Pareto chart), and
+  `aqua_thresholds` (as USL/LSL for Cpk — same table `/admin` already
+  writes, read the same way `load_thresholds()` already does for the
+  main page's threshold overlay).
+  Control limits (CL/UCL/LCL) and Cpk are computed from whatever window
+  the existing 24h/7d/30d range toggle currently shows, not a
+  separately-pinned "baseline" period — flagged honestly in a caption
+  under the chart, not silently overstated, matching the same caveat
+  already written onto the Power BI mockup's chart.
+  Pareto chart: bars show each hour's % of that metric's total anomaly
+  count (not raw count, which would need a second y-axis) with the raw
+  count folded into each category's own label instead — same
+  single-axis design already used for the Power BI mockup, carried into
+  this real implementation for the same reason (a second y-scale reads
+  worse and isn't needed here).
+  Nav order: 首頁 → 異常警戒 → **SPC製程管制** → AI預測 → AI問答 →
+  後台設定 (user's own choice, between 異常警戒 and AI預測).
