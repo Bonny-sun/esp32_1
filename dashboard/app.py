@@ -100,6 +100,7 @@ SECTION_CARD_CLASSES = "w-full rounded-xl shadow-md border border-gray-100"
 NAV_LINKS = [
     ("首頁", "/", "home"),
     ("異常警戒", "/anomalies", "warning"),
+    ("SPC製程管制", "/spc", "rule"),
     ("AI預測", "/forecast", "insights"),
     ("AI問答", "/ask", "chat"),
     ("後台設定", "/admin", "settings"),
@@ -1600,6 +1601,276 @@ async def anomalies_page() -> None:
                 list(METRIC_FILTERS.keys()), value=state["metric"], on_change=on_metric_change
             ).props("toggle-color=orange-9")  # matches the amber nav highlight above
             table_section()
+
+    ui.timer(60.0, on_refresh_click)
+
+
+# ---------------------------------------------------------------- SPC 製程管制
+# A different analytical lens on the same aqua_telemetry_hourly/aqua_anomalies
+# data /anomalies already lists — that page is the fleet-wide alarm log (what
+# happened, when); this one is statistical process control (is this device's
+# readings behaving like a stable process, and by how much headroom against
+# its own warning thresholds). Not a replacement for /anomalies' own table —
+# this page links to it instead of duplicating it.
+@ui.page("/spc", title="📏 AIoT智慧物聯系統 · SPC 製程管制", response_timeout=20.0)
+async def spc_page(device: str = "") -> None:
+    ui.colors(primary="#0284c7", secondary="#0891b2", accent="#22c55e", positive="#22c55e")
+
+    devices = await run.io_bound(load_devices)
+    if not devices:
+        with ui.column().classes("w-full items-center gap-3 p-16"):
+            ui.icon("warning", size="xl").classes("text-amber-500")
+            ui.label("尚未註冊任何裝置。").classes("text-lg text-gray-500")
+        return
+
+    ids = [d["device_id"] for d in devices]
+    state = {
+        "device_id": device if device in ids else ids[0],
+        "metric": "temperature",
+        "range_label": "7 天",
+    }
+
+    def cpk_status(cpk: float) -> tuple[str, str]:
+        # Thresholds match the textbook Cpk reading: >=1.33 comfortable
+        # headroom, 1.0-1.33 marginal, <1.0 the process is wider than spec.
+        if cpk >= 1.33:
+            return "良好", "green"
+        if cpk >= 1.0:
+            return "注意", "amber"
+        return "不足", "red"
+
+    def kpi_card(
+        label: str, value: str, value_cls: str = "text-gray-800",
+        badge: tuple[str, str] | None = None, note: str | None = None,
+    ) -> None:
+        with ui.column().classes(
+            "rounded-xl border border-gray-100 shadow-sm px-4 py-3 gap-1 min-w-[150px]"
+        ):
+            ui.label(label).classes("text-xs text-gray-500")
+            with ui.row().classes("items-baseline gap-2"):
+                ui.label(value).classes(f"text-2xl font-bold {value_cls}")
+                if badge:
+                    text, color = badge
+                    ui.badge(text, color=color)
+            if note:
+                ui.label(note).classes("text-[11px] text-gray-400")
+
+    @ui.refreshable
+    def control_chart_section():
+        hours = RANGE_HOURS[state["range_label"]]
+        hist = load_history(state["device_id"], hours)
+        m = state["metric"]
+        col = m if m in hist.columns else (f"{m}_avg" if f"{m}_avg" in hist.columns else None)
+        if hist.empty or not col:
+            ui.label("這段期間沒有足夠的資料。").classes("text-gray-500")
+            return
+        series = hist[col].dropna()
+        if len(series) < 5:
+            ui.label("資料點太少（少於 5 筆），無法計算管制界限。").classes("text-gray-500")
+            return
+
+        cl = float(series.mean())
+        sigma = float(series.std(ddof=0))
+        ucl, lcl = cl + 3 * sigma, cl - 3 * sigma
+        unit = UNIT.get(m, "")
+
+        thr = load_thresholds(state["device_id"]).get(m) or {}
+        usl, lsl = thr.get("max_val"), thr.get("min_val")
+        cpk = None
+        if thr.get("enabled") and usl is not None and lsl is not None and sigma > 0:
+            cpk = min((float(usl) - cl) / (3 * sigma), (cl - float(lsl)) / (3 * sigma))
+
+        ooc_mask = (series > ucl) | (series < lcl)
+        ooc_count = int(ooc_mask.sum())
+
+        with ui.row().classes("w-full flex-wrap gap-3"):
+            kpi_card(f"平均{LABEL[m]}", f"{cl:.1f}{unit}")
+            kpi_card(
+                "管制外點數", str(ooc_count),
+                "text-red-600" if ooc_count else "text-gray-800",
+            )
+            if cpk is not None:
+                kpi_card("製程能力指標 Cpk", f"{cpk:.2f}", badge=cpk_status(cpk))
+            else:
+                kpi_card(
+                    "製程能力指標 Cpk", "—", "text-gray-400",
+                    note="此裝置尚未設定警戒門檻",
+                )
+
+        labels = [t.strftime("%m-%d %H:%M") for t in series.index]
+        vals = [round(float(v), 2) for v in series.values]
+        ooc_vals = [
+            round(float(v), 2) if flag else None
+            for v, flag in zip(series.values, ooc_mask.values, strict=True)
+        ]
+
+        nums = [*vals, round(ucl, 2), round(lcl, 2)]
+        y_lo, y_hi = min(nums), max(nums)
+        pad = (y_hi - y_lo) * 0.08 or 1
+
+        ui.echart(
+            {
+                "tooltip": {"trigger": "axis"},
+                "legend": {"data": [LABEL[m], "管制外讀值"]},
+                "grid": {"left": 50, "right": 45, "top": 35, "bottom": 60},
+                "xAxis": {
+                    "type": "category",
+                    "data": labels,
+                    "axisLabel": {"interval": 0, "hideOverlap": True, "rotate": 30},
+                },
+                "yAxis": {
+                    "type": "value",
+                    "min": round(y_lo - pad, 2),
+                    "max": round(y_hi + pad, 2),
+                },
+                "series": [
+                    {
+                        "name": LABEL[m],
+                        "type": "line",
+                        "data": vals,
+                        "connectNulls": False,
+                        "smooth": True,
+                        "showSymbol": False,
+                        "color": COLOR.get(m, "#2563eb"),
+                        "markLine": {
+                            "symbol": "none",
+                            "silent": True,
+                            "label": {"fontSize": 10, "position": "insideEndTop"},
+                            "data": [
+                                {
+                                    "name": "CL", "yAxis": round(cl, 2),
+                                    "lineStyle": {"color": "#94a3b8", "type": "dashed", "width": 1},
+                                    "label": {"color": "#64748b", "formatter": "CL {c}"},
+                                },
+                                {
+                                    "name": "UCL", "yAxis": round(ucl, 2),
+                                    "lineStyle": {"color": "#dc2626", "type": "dashed", "width": 1},
+                                    "label": {"color": "#dc2626", "formatter": "UCL {c}"},
+                                },
+                                {
+                                    "name": "LCL", "yAxis": round(lcl, 2),
+                                    "lineStyle": {"color": "#dc2626", "type": "dashed", "width": 1},
+                                    "label": {"color": "#dc2626", "formatter": "LCL {c}"},
+                                },
+                            ],
+                        },
+                    },
+                    {
+                        "name": "管制外讀值",
+                        "type": "scatter",
+                        "data": ooc_vals,
+                        "symbolSize": 10,
+                        "color": "#dc2626",
+                        "z": 10,
+                    },
+                ],
+            }
+        ).classes("w-full h-64")
+        ui.label(
+            f"＊中心線與管制界限以目前選取的「{state['range_label']}」資料範圍計算，"
+            "並非固定的獨立基準期間；溫濕度本身有日夜週期，此圖用途是示範管制圖技術，"
+            "不代表環境資料完全符合穩態製程假設。"
+        ).classes("text-xs text-gray-400")
+
+    @ui.refreshable
+    def pareto_section():
+        an = load_anomalies(state["device_id"])
+        m = state["metric"]
+        if not an.empty:
+            an = an[an["metric"] == m]
+        if an.empty:
+            ui.label("這個項目目前沒有異常紀錄可供分析。").classes("text-gray-500")
+            return
+
+        by_hour = an["ts"].dt.hour.value_counts().sort_values(ascending=False)
+        total = int(by_hour.sum())
+        categories: list[str] = []
+        pct_data: list[float] = []
+        cum_data: list[float] = []
+        cum = 0.0
+        for hour, count in by_hour.items():
+            pct = count / total * 100
+            cum += pct
+            categories.append(f"{hour}時（{int(count)}件）")
+            pct_data.append(round(pct, 1))
+            cum_data.append(round(cum, 1))
+
+        ui.echart(
+            {
+                "tooltip": {"trigger": "axis"},
+                "legend": {"data": ["單時段占比", "累積百分比"]},
+                "grid": {"left": 45, "right": 20, "top": 35, "bottom": 70},
+                "xAxis": {
+                    "type": "category",
+                    "data": categories,
+                    "axisLabel": {"interval": 0, "rotate": 30},
+                },
+                "yAxis": {
+                    "type": "value", "min": 0, "max": 100,
+                    "axisLabel": {"formatter": "{value}%"},
+                },
+                "series": [
+                    {"name": "單時段占比", "type": "bar", "data": pct_data, "color": "#2563eb"},
+                    {
+                        "name": "累積百分比", "type": "line", "data": cum_data,
+                        "color": "#0d9488", "symbolSize": 7,
+                        "label": {"show": True, "formatter": "{c}%", "fontSize": 10},
+                    },
+                ],
+            }
+        ).classes("w-full h-64")
+
+    def refresh_all():
+        control_chart_section.refresh()
+        pareto_section.refresh()
+
+    def on_device_change(e):
+        state["device_id"] = e.value
+        refresh_all()
+
+    def on_metric_change(e):
+        state["metric"] = e.value
+        refresh_all()
+
+    def on_range_change(e):
+        state["range_label"] = e.value
+        control_chart_section.refresh()
+
+    def on_refresh_click():
+        clear_cache()
+        refresh_all()
+
+    nav_bar("/spc", on_refresh_click, lambda: state["device_id"])
+
+    with ui.column().classes("w-full max-w-3xl mx-auto p-4 gap-5"):
+        with ui.card().classes(SECTION_CARD_CLASSES).props("flat"):
+            ui.label("SPC 製程管制").classes("text-lg font-semibold")
+            ui.label(
+                "用統計製程管制（SPC）的角度檢視感測資料：管制圖找出偏離穩定範圍的讀值，"
+                "柏拉圖找出異常最集中的時段，Cpk 評估目前表現跟警戒門檻之間還有多少餘裕。"
+            ).classes("text-sm text-gray-500")
+            with ui.row().classes("items-center gap-4 flex-wrap"):
+                ui.select(
+                    ids, value=state["device_id"], label="檢視裝置", on_change=on_device_change
+                ).classes("w-56")
+                ui.toggle(
+                    {"temperature": "溫度", "humidity": "濕度"},
+                    value=state["metric"], on_change=on_metric_change,
+                )
+                ui.toggle(
+                    list(RANGE_HOURS.keys()), value=state["range_label"], on_change=on_range_change
+                )
+            control_chart_section()
+
+        with ui.card().classes(SECTION_CARD_CLASSES).props("flat"):
+            ui.label("異常時段分布（柏拉圖）").classes("text-lg font-semibold")
+            ui.label("依小時分組的管制外讀值次數，由多到少排列。").classes("text-sm text-gray-500")
+            pareto_section()
+
+        with ui.row().classes("w-full justify-end"):
+            ui.button(
+                "查看完整異常明細 →", on_click=lambda: ui.navigate.to("/anomalies")
+            ).props("flat color=primary no-caps")
 
     ui.timer(60.0, on_refresh_click)
 
