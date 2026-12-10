@@ -1795,31 +1795,32 @@ async def spc_page(device: str = "") -> None:
                         "smooth": True,
                         "showSymbol": False,
                         "color": COLOR.get(m, "#2563eb"),
+                        # No inline label on these lines any more — CL/UCL/
+                        # LCL sit right where a stable-ish process's own
+                        # readings spend most of their time by definition,
+                        # so *any* fixed on-chart position (tried both
+                        # insideEndTop and insideStartTop) eventually lands
+                        # on top of the data it's meant to annotate, per a
+                        # user screenshot. The values are shown once instead,
+                        # in the fixed-position graphic text block below,
+                        # which can't collide with data since it isn't
+                        # placed in data coordinates.
                         "markLine": {
                             "symbol": "none",
                             "silent": True,
-                            # Left side, not right: a breach tends to show
-                            # up late in whatever window is selected (the
-                            # most recent readings), which is the RIGHT
-                            # edge of this chart — an insideEndTop label
-                            # there collided with the very readings it was
-                            # labelling, per a user screenshot.
-                            "label": {"fontSize": 10, "position": "insideStartTop"},
+                            "label": {"show": False},
                             "data": [
                                 {
                                     "name": "CL", "yAxis": round(cl, 2),
                                     "lineStyle": {"color": "#94a3b8", "type": "dashed", "width": 1},
-                                    "label": {"color": "#64748b", "formatter": "CL {c}"},
                                 },
                                 {
                                     "name": "UCL", "yAxis": round(ucl, 2),
                                     "lineStyle": {"color": "#dc2626", "type": "dashed", "width": 1},
-                                    "label": {"color": "#dc2626", "formatter": "UCL {c}"},
                                 },
                                 {
                                     "name": "LCL", "yAxis": round(lcl, 2),
                                     "lineStyle": {"color": "#dc2626", "type": "dashed", "width": 1},
-                                    "label": {"color": "#dc2626", "formatter": "LCL {c}"},
                                 },
                             ],
                         },
@@ -1842,6 +1843,33 @@ async def spc_page(device: str = "") -> None:
                         "z": 10,
                     },
                 ],
+                # Fixed screen position (not data coordinates), so it can't
+                # ever land on top of the line it's labelling the way the
+                # old per-line inline labels did.
+                "graphic": {
+                    "elements": [
+                        {
+                            "type": "text",
+                            "right": 8,
+                            "top": 30,
+                            "z": 100,
+                            "style": {
+                                "rich": {
+                                    "cl": {"fill": "#64748b", "lineHeight": 14},
+                                    "ucl": {"fill": "#dc2626", "lineHeight": 14},
+                                    "lcl": {"fill": "#dc2626", "lineHeight": 14},
+                                },
+                                "text": (
+                                    f"{{cl|CL {cl:.2f}}}\n"
+                                    f"{{ucl|UCL {ucl:.2f}}}\n"
+                                    f"{{lcl|LCL {lcl:.2f}}}"
+                                ),
+                                "fontSize": 10,
+                                "align": "right",
+                            },
+                        },
+                    ],
+                },
             }
         ).classes("w-full h-72")
         ui.label(
@@ -1906,11 +1934,15 @@ async def spc_page(device: str = "") -> None:
             {
                 "tooltip": {"trigger": "axis"},
                 "legend": {"data": ["單時段占比", "累積百分比"], "top": 0},
-                "grid": {"left": 45, "right": 20, "top": 40, "bottom": 55},
+                "grid": {"left": 45, "right": 20, "top": 40, "bottom": 70},
                 "xAxis": {
                     "type": "category",
                     "data": categories,
-                    "axisLabel": {"interval": 0, "rotate": 0, "margin": 12},
+                    # Rotated — unrotated, 6 "00-04時"-style labels at
+                    # mobile width ran into each other (each label is
+                    # roughly as wide as its own bar slot), per a user
+                    # screenshot.
+                    "axisLabel": {"interval": 0, "rotate": 40, "fontSize": 10, "margin": 10},
                 },
                 "yAxis": {
                     "type": "value", "min": 0, "max": 100,
