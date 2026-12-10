@@ -1983,3 +1983,36 @@ exact version in code would have gone stale before merge.
   Not independently re-verified against the live device beyond the repo's
   own lint/test suite — no browser/NiceGUI rendering available in this
   session, same limitation as the earlier phone-screenshot rounds above.
+* **2026-12-11 — Two more real-phone-screenshot layout fixes on `/spc`,**
+  caught right after the Cpk/Ppk change above shipped (same pattern as the
+  earlier rounds: looks fine in this session's own checks, breaks on an
+  actual phone, caught only because the user tested it there).
+  1. **CL/UCL/LCL labels colliding with the data line itself.** The
+     previous round moved these inline markLine labels from
+     `insideEndTop` to `insideStartTop` to dodge a collision with the
+     most-recent (right-edge) readings. That assumed the data mostly
+     sat away from the left edge — wrong assumption: a process whose
+     readings spend a lot of time near its own control limits (which is
+     normal, not a bug) will drift back through the left side of the
+     chart too, and a user screenshot showed exactly that — the orange
+     line and the "UCL/CL/LCL" text overlapping into unreadable mush
+     around 12-05 to 12-07. There is no *fixed* inline position
+     (left or right) immune to this, since the data isn't confined to
+     either edge. Fixed by removing the inline labels entirely (the
+     dashed coloured lines stay) and adding a single `graphic` text
+     element in a fixed *screen* position (top-right corner of the
+     canvas, not data coordinates) listing all three values together —
+     a position that can't ever collide with the data because it isn't
+     anchored to it.
+  2. **Pareto chart's 4-hour-block x-axis labels overlapping.** The
+     4-hour rebinning (above) fixed the "其他"-dominates problem but
+     introduced a new one: 6 labels like `00-04時`, unrotated
+     (`rotate: 0`) at mobile width, were each roughly as wide as their
+     own bar's slot, so adjacent labels ran into each other — visible
+     as the illegible row of overlapping text in a user screenshot.
+     Fixed by rotating the labels 40° and shrinking to 10px font, with
+     the grid's bottom margin widened (55→70) to fit the now-diagonal
+     text without clipping it.
+  Not independently re-verified live in this session (no browser/NiceGUI
+  rendering available here, same limitation as every prior phone-screenshot
+  round) — the user will re-check on their own phone after this deploys.
