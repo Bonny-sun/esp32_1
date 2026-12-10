@@ -100,7 +100,7 @@ SECTION_CARD_CLASSES = "w-full rounded-xl shadow-md border border-gray-100"
 NAV_LINKS = [
     ("首頁", "/", "home"),
     ("異常警戒", "/anomalies", "warning"),
-    ("SPC製程管制", "/spc", "rule"),
+    ("SPC管制", "/spc", "rule"),
     ("AI預測", "/forecast", "insights"),
     ("AI問答", "/ask", "chat"),
     ("後台設定", "/admin", "settings"),
@@ -1708,15 +1708,47 @@ async def spc_page(device: str = "") -> None:
         y_lo, y_hi = min(nums), max(nums)
         pad = (y_hi - y_lo) * 0.08 or 1
 
+        # Same label-thinning approach as the main page's own
+        # history_section() (see its comment there) — hideOverlap alone
+        # wasn't enough once a 7/30-day window put every hourly tick on
+        # screen at once; filter by the label's own timestamp instead of
+        # a fixed index step, since the window rarely starts on a clean
+        # boundary.
+        if hours <= 24:
+            tick_formatter = (
+                "function(value){"
+                "var m=/(\\d{2}):(\\d{2})$/.exec(value);"
+                "if(!m)return '';"
+                "var h=parseInt(m[1],10),mi=parseInt(m[2],10);"
+                "return (mi===0&&h%3===0)?value:'';"
+                "}"
+            )
+        else:
+            day_step = 1 if hours <= 168 else 3
+            tick_formatter = (
+                "function(value){"
+                "var m=/^(\\d{2})-(\\d{2}) (\\d{2}):(\\d{2})$/.exec(value);"
+                "if(!m)return '';"
+                "var d=parseInt(m[2],10),h=parseInt(m[3],10),mi=parseInt(m[4],10);"
+                f"return (mi===0&&h===0&&d%{day_step}===0)?value.slice(0,5):'';"
+                "}"
+            )
+
         ui.echart(
             {
                 "tooltip": {"trigger": "axis"},
                 "legend": {"data": [LABEL[m], "管制外讀值"]},
-                "grid": {"left": 50, "right": 45, "top": 35, "bottom": 60},
+                "grid": {"left": 50, "right": 45, "top": 50, "bottom": 60},
                 "xAxis": {
                     "type": "category",
                     "data": labels,
-                    "axisLabel": {"interval": 0, "hideOverlap": True, "rotate": 30},
+                    "axisLabel": {
+                        "interval": 0,
+                        "hideOverlap": True,
+                        "rotate": 30,
+                        "fontSize": 10,
+                        ":formatter": tick_formatter,
+                    },
                 },
                 "yAxis": {
                     "type": "value",
@@ -1784,41 +1816,90 @@ async def spc_page(device: str = "") -> None:
 
         by_hour = an["ts"].dt.hour.value_counts().sort_values(ascending=False)
         total = int(by_hour.sum())
+
+        # A real Pareto chart names the "vital few" — too many categories
+        # (up to 24 here, one per hour) defeats that and was also what
+        # made every label collide on a phone-width chart. Cap to the
+        # busiest TOP_N hours and fold the rest into one 其他 bar, same
+        # idea as any textbook Pareto chart with a long tail of one-off
+        # categories.
+        TOP_N = 8
+        top = by_hour.iloc[:TOP_N]
+        rest_count = int(by_hour.iloc[TOP_N:].sum())
+
         categories: list[str] = []
-        pct_data: list[float] = []
+        counts: list[int] = []
+        for hour, count in top.items():
+            categories.append(f"{hour}時")
+            counts.append(int(count))
+        if rest_count:
+            categories.append("其他")
+            counts.append(rest_count)
+
         cum_data: list[float] = []
         cum = 0.0
-        for hour, count in by_hour.items():
-            pct = count / total * 100
-            cum += pct
-            categories.append(f"{hour}時（{int(count)}件）")
-            pct_data.append(round(pct, 1))
+        eighty_idx = None
+        for i, count in enumerate(counts):
+            cum += count / total * 100
             cum_data.append(round(cum, 1))
+            if eighty_idx is None and cum >= 80:
+                eighty_idx = i
+        pct_data = [round(c / total * 100, 1) for c in counts]
 
         ui.echart(
             {
                 "tooltip": {"trigger": "axis"},
                 "legend": {"data": ["單時段占比", "累積百分比"]},
-                "grid": {"left": 45, "right": 20, "top": 35, "bottom": 70},
+                "grid": {"left": 45, "right": 20, "top": 35, "bottom": 50},
                 "xAxis": {
                     "type": "category",
                     "data": categories,
-                    "axisLabel": {"interval": 0, "rotate": 30},
+                    "axisLabel": {"interval": 0, "rotate": 0},
                 },
                 "yAxis": {
                     "type": "value", "min": 0, "max": 100,
                     "axisLabel": {"formatter": "{value}%"},
                 },
                 "series": [
-                    {"name": "單時段占比", "type": "bar", "data": pct_data, "color": "#2563eb"},
+                    {
+                        "name": "單時段占比", "type": "bar", "data": pct_data, "color": "#2563eb",
+                        "label": {"show": True, "position": "top", "fontSize": 10,
+                                  "formatter": "{c}%"},
+                        # the classic Pareto 80/20 reference line — the one
+                        # annotation actually worth labelling, rather than
+                        # labelling every cumulative point (which is what
+                        # overlapped into unreadable mush before).
+                        "markLine": {
+                            "symbol": "none", "silent": True,
+                            "lineStyle": {"color": "#94a3b8", "type": "dashed", "width": 1},
+                            "label": {"color": "#64748b", "formatter": "80%", "position": "insideEndTop"},
+                            "data": [{"yAxis": 80}],
+                        },
+                    },
                     {
                         "name": "累積百分比", "type": "line", "data": cum_data,
                         "color": "#0d9488", "symbolSize": 7,
-                        "label": {"show": True, "formatter": "{c}%", "fontSize": 10},
+                        # only the last point (100%) and the point where the
+                        # cumulative line first crosses 80% get a direct
+                        # label — "selective", not every point.
+                        "label": {
+                            "show": True, "fontSize": 10,
+                            ":formatter": (
+                                "function(p){"
+                                f"return (p.dataIndex==={len(cum_data) - 1}"
+                                f"||p.dataIndex==={eighty_idx if eighty_idx is not None else -1})"
+                                "?p.value+'%':'';"
+                                "}"
+                            ),
+                        },
                     },
                 ],
             }
         ).classes("w-full h-64")
+        if rest_count:
+            ui.label(
+                f"「其他」合併了占比最小的 {len(by_hour) - TOP_N} 個時段，共 {rest_count} 件。"
+            ).classes("text-xs text-gray-400")
 
     def refresh_all():
         control_chart_section.refresh()
