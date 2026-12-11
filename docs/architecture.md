@@ -2159,3 +2159,7 @@ exact version in code would have gone stale before merge.
     not acted on without a screenshot showing how much is actually left
     — guessing a pixel value here risks re-opening the exact label-
     clipping problem those margins were originally sized to fix.
+* **2026-12-11 — `/spc` page's top subtitle still only mentioned Cpk,**
+  left over from before Ppk existed on the page at all. Updated to
+  "Cpk、Ppk 評估短期與長期表現跟警戒門檻的餘裕" so the one-line summary
+  at the top matches what the KPI cards below it actually show.

@@ -2078,7 +2078,7 @@ async def spc_page(device: str = "") -> None:
             ui.label("SPC 製程管制").classes("text-lg font-semibold")
             ui.label(
                 "用統計製程管制（SPC）的角度檢視感測資料：管制圖找出偏離穩定範圍的讀值，"
-                "柏拉圖找出異常最集中的時段，Cpk 評估目前表現跟警戒門檻之間還有多少餘裕。"
+                "柏拉圖找出異常最集中的時段，Cpk、Ppk 評估短期與長期表現跟警戒門檻的餘裕。"
             ).classes("text-sm text-gray-500")
             with ui.row().classes("items-center gap-4 flex-wrap"):
                 ui.select(
