@@ -157,6 +157,7 @@ needed.
 | Supabase pauses a project after **7 days** with zero connections | the worker holds a persistent MQTT link and writes every 120 s → never idle |
 | Supabase free storage cap **500 MB** (~200 MB/device/year raw) | hourly rollup + 30-day raw retention via `pg_cron`; raise the publish interval further if needed |
 | Render Background Workers are **paid** | on the purchased plan (`plan: starter`) |
+| **HiveMQ Cloud Serverless (incl. Pay-As-You-Go) retires 31 Dec 2026** — confirmed via HiveMQ's own email (10/1); existing broker does not auto-migrate | not yet done — see §9 decisions log entry below for the migration plan |
 
 ## 7. LINE push notifications (optional)
 
@@ -2163,3 +2164,33 @@ exact version in code would have gone stale before merge.
   left over from before Ppk existed on the page at all. Updated to
   "Cpk、Ppk 評估短期與長期表現跟警戒門檻的餘裕" so the one-line summary
   at the top matches what the KPI cards below it actually show.
+* **2026-12-12 — HiveMQ Cloud Serverless (incl. Pay-As-You-Go) retires**
+  **31 Dec 2026** (HiveMQ's own email, 2026-10-01): the existing broker
+  stops working after that date and does not auto-migrate to any
+  replacement — a new broker has to be stood up and both the ESP32s and
+  the worker repointed at it before then. Not done yet; planned approach
+  once a replacement is chosen:
+  1. Sign up for the new broker (leaning EMQX Cloud Serverless — closest
+     like-for-like replacement, generous free tier, no new infra to run;
+     HiveMQ's own free replacement for Serverless needs self-hosting on
+     a box with a public TCP/TLS port, which nothing in this stack has —
+     Render's Web Services are HTTPS-only).
+  2. Check the new broker's TLS chain with `openssl s_client -showcerts`
+     before touching anything else — this is exactly the mistake from
+     the 2026-11-11 CA-pinning entry above (assumed Amazon, was actually
+     ISRG Root X1). If it also chains to ISRG Root X1, `HIVEMQ_ROOT_CA`
+     in `src/main.cpp` needs no change; otherwise the new root has to be
+     added and both boards reflashed over USB.
+  3. If the CA doesn't need to change, no reflash is needed at all —
+     `g_mqttHost`/`g_mqttPort`/MQTT user/pass are already runtime-
+     configurable via the on-device WiFiManager captive portal (hold
+     BOOT 3 s), stored in NVS. Just update both boards through the
+     portal.
+  4. Update `include/secrets.h` and `worker/.env` (local defaults), and
+     the `MQTT_HOST`/`MQTT_USER`/`MQTT_PASS` secrets in both Render
+     services' Environment tab (`sync: false` in `render.yaml` — they
+     live only in Render's dashboard, not the repo). `MQTT_PORT` stays
+     8883 if the new broker also uses the standard port.
+  5. Verify: worker logs show telemetry still landing in Supabase, no
+     TLS handshake errors on either board's serial monitor, dashboard
+     pages keep updating.
