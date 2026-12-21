@@ -2240,15 +2240,16 @@ exact version in code would have gone stale before merge.
     the new host, then `[MQTT] connected`, no
     `X509 Certificate verification failed`, and `publish OK` about every
     120 s.
-  - [ ] Update `MQTT_HOST`/`MQTT_USER`/`MQTT_PASS` in **both** Render
+  - [x] Update `MQTT_HOST`/`MQTT_USER`/`MQTT_PASS` in **both** Render
     services' Environment tabs (`aquaponics-ingest` and
     `aquaponics-dashboard` — the dashboard also publishes pet-skin
     commands over MQTT, see `render.yaml`). Render redeploys each
     automatically on save. **Status 2026-12-22: `aquaponics-ingest` done
-    and verified (its log shows `connecting to vc0161fd…emqxsl.com:8883`
-    and `connected; subscribed to aquaponics/+/+/telemetry`);
-    `aquaponics-dashboard` still to be confirmed — until it is, the pet-skin
-    buttons publish to the old, retired broker.**
+    and verified in its log (`connecting to vc0161fd…emqxsl.com:8883`,
+    `connected; subscribed to aquaponics/+/+/telemetry`);
+    `aquaponics-dashboard` env vars updated too, per the owner (not
+    independently verified from here — the proof is the pet-skin buttons
+    below).**
   - [ ] Verify: `aquaponics-ingest`'s Render logs keep showing telemetry
     with no TLS errors, Supabase tables keep getting new rows, and the
     dashboard page's values and pet-skin buttons still work. **Status
@@ -2313,7 +2314,8 @@ exact version in code would have gone stale before merge.
     verification failed` straight away; the broker itself answered in
     ~2.4 s from a PC). It recovered once left alone; piling on resets
     probably makes it worse (cause inferred, not proven).
-  Still open: confirm the `aquaponics-dashboard` env vars (above), and
-  delete the temporary `*.hivemq.cloud` migration code in `loadMqttConfig()`
-  once nothing needs it. HiveMQ's account expires by itself on 2026-12-31;
+  Still open: re-test the dashboard's pet-skin buttons against the new
+  broker (the one thing not yet exercised end to end), and delete the
+  temporary `*.hivemq.cloud` migration code in `loadMqttConfig()` once
+  nothing needs it. HiveMQ's account expires by itself on 2026-12-31;
   nothing to clean up there.
