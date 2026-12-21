@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Send ONE fake telemetry packet to HiveMQ — verifies the full cloud path
+Send ONE fake telemetry packet to the MQTT broker — verifies the full cloud path
 (broker -> ingest.py -> Supabase) without needing the ESP32.
 
 Run in a SECOND terminal while `python ingest.py` is running in the first:

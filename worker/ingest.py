@@ -33,8 +33,8 @@
 
 以下為技術備註（原文保留）：
 
-Render Background Worker — subscribe to HiveMQ Cloud (MQTT/TLS) and write
-every telemetry packet into Supabase.
+Render Background Worker — subscribe to a cloud MQTT broker (MQTT/TLS) and
+write every telemetry packet into Supabase.
 
 Why REST (supabase-py) and not psycopg2:
   the Supabase *direct* Postgres host is IPv6-only and Render has no
@@ -48,7 +48,7 @@ In production Render injects the same names as real env vars and there is
 no .env file, so the loader is a harmless no-op there.
 
 Env vars (Render dashboard -> Environment):
-  MQTT_HOST              e.g. abcd1234.s1.eu.hivemq.cloud
+  MQTT_HOST              e.g. vc0161fd.aka.ap-southeast-1.emqxsl.com
   MQTT_PORT             8883
   MQTT_USER  MQTT_PASS
   MQTT_TOPIC           default 'aquaponics/+/+/telemetry'
@@ -417,7 +417,7 @@ def main() -> int:
     # ---- 【7-1】建立 MQTT client：設定帳密、TLS 加密、掛上第五項的三個事件函式 ----
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="render-ingest")
     client.username_pw_set(MQTT_USER, MQTT_PASS)
-    client.tls_set(tls_version=ssl.PROTOCOL_TLS_CLIENT)   # validates HiveMQ's cert
+    client.tls_set(tls_version=ssl.PROTOCOL_TLS_CLIENT)   # validates broker cert against the system CA store
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
     client.on_message = on_message

@@ -74,8 +74,8 @@ services:
         sync: false
       - key: DASH_PASSWORD_HASH
         sync: false
-      # same HiveMQ creds as aquaponics-ingest — lets the dashboard publish
-      # pet-skin commands directly (see "外觀" section in app.py)
+      # same MQTT broker creds as aquaponics-ingest — lets the dashboard
+      # publish pet-skin commands directly (see "外觀" section in app.py)
       - key: MQTT_HOST
         sync: false
       - key: MQTT_PORT
