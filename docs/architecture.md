@@ -2214,12 +2214,18 @@ exact version in code would have gone stale before merge.
     the OS's default CA trust store, which already trusts DigiCert
     Global Root CA.
   Still manual, not done from this session (needs the physical boards
-  and the Render/EMQX dashboards):
-  - Fill real `MQTT_USER`/`MQTT_PASS` into each board's local
-    `include/secrets.h`, then reflash both boards over USB — a CA change
-    needs a rebuild, the WiFiManager portal can't patch that in.
-  - Update `MQTT_HOST`/`MQTT_USER`/`MQTT_PASS` in **both** Render
+  and the Render/EMQX dashboards). Do in this order:
+  - [ ] `git pull`, then fill real `MQTT_USER`/`MQTT_PASS` into the local
+    `include/secrets.h` (git-ignored — stays on this machine only).
+  - [ ] Reflash both boards over USB via PlatformIO — a CA change needs a
+    rebuild, the WiFiManager portal can't patch that in. Check each
+    board's Serial Monitor for `[MQTT] connected` and no
+    `X509 Certificate verification failed`.
+  - [ ] Update `MQTT_HOST`/`MQTT_USER`/`MQTT_PASS` in **both** Render
     services' Environment tabs (`aquaponics-ingest` and
     `aquaponics-dashboard` — the dashboard also publishes pet-skin
-    commands over MQTT, see `render.yaml`).
-  - Re-run step 5's verification once both sides are repointed.
+    commands over MQTT, see `render.yaml`). Render redeploys each
+    automatically on save.
+  - [ ] Verify: `aquaponics-ingest`'s Render logs keep showing telemetry
+    with no TLS errors, Supabase tables keep getting new rows, and the
+    dashboard page's values and pet-skin buttons still work.
