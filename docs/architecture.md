@@ -2218,9 +2218,20 @@ exact version in code would have gone stale before merge.
   - [ ] `git pull`, then fill real `MQTT_USER`/`MQTT_PASS` into the local
     `include/secrets.h` (git-ignored — stays on this machine only).
   - [ ] Reflash both boards over USB via PlatformIO — a CA change needs a
-    rebuild, the WiFiManager portal can't patch that in. Check each
-    board's Serial Monitor for `[MQTT] connected` and no
-    `X509 Certificate verification failed`.
+    rebuild, the WiFiManager portal can't patch that in. Do NOT use
+    Erase Flash (it would also wipe each board's device ID and Wi-Fi).
+  - [ ] **Then, on each board, overwrite the stored MQTT settings through
+    the setup portal** (hold BOOT within 3 s of power-up → join
+    `AquaGuardian-Setup` → `192.168.4.1` → 系統設定: new MQTT host, port
+    8883, new account, and re-type the password — blank means "keep
+    unchanged", which would keep the old HiveMQ one). Without this step
+    the reflash alone is not enough: `loadMqttConfig()` reads NVS first
+    and only falls back to `secrets.h` when nothing was ever saved, and
+    both boards had HiveMQ host/user saved through the portal earlier.
+    Check each board's Serial Monitor: the `[BOOT] setup done` line shows
+    the new host, then `[MQTT] connected`, no
+    `X509 Certificate verification failed`, and `publish OK` about every
+    120 s.
   - [ ] Update `MQTT_HOST`/`MQTT_USER`/`MQTT_PASS` in **both** Render
     services' Environment tabs (`aquaponics-ingest` and
     `aquaponics-dashboard` — the dashboard also publishes pet-skin
@@ -2229,3 +2240,14 @@ exact version in code would have gone stale before merge.
   - [ ] Verify: `aquaponics-ingest`'s Render logs keep showing telemetry
     with no TLS errors, Supabase tables keep getting new rows, and the
     dashboard page's values and pet-skin buttons still work.
+  Independently re-checked before merging (not just trusting the entry
+  above): `openssl s_client -showcerts` against the new host shows
+  `*.aka.ap-southeast-1.emqxsl.com` ← DigiCert `Encryption Everywhere DV
+  TLS CA - G2` ← `DigiCert Global Root G2` ← `DigiCert Global Root CA`;
+  `-CAfile` with only the pinned DigiCert Global Root CA verifies it
+  (`Verify return code: 0`) while the old ISRG Root X1 pin does not
+  (`unable to get local issuer certificate`) — confirming a reflash is
+  required. The branch also builds with `pio run`. Two dates to remember:
+  the server certificate expires 2027-07-07 (renewed by the provider, no
+  board change needed) and the pinned root expires 2031-11-10, when the
+  boards will need one more reflash.
