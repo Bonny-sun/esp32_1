@@ -2215,12 +2215,12 @@ exact version in code would have gone stale before merge.
     Global Root CA.
   Still manual, not done from this session (needs the physical boards
   and the Render/EMQX dashboards). Do in this order:
-  - [ ] `git pull`, then fill real `MQTT_USER`/`MQTT_PASS` into the local
+  - [x] `git pull`, then fill real `MQTT_USER`/`MQTT_PASS` into the local
     `include/secrets.h` (git-ignored — stays on this machine only).
-  - [ ] Reflash both boards over USB via PlatformIO — a CA change needs a
+  - [x] Reflash both boards over USB via PlatformIO — a CA change needs a
     rebuild, the WiFiManager portal can't patch that in. Do NOT use
     Erase Flash (it would also wipe each board's device ID and Wi-Fi).
-  - [ ] **Then, on each board, overwrite the stored MQTT settings through
+  - [x] **Then, on each board, overwrite the stored MQTT settings through
     the setup portal** (hold BOOT within 3 s of power-up → join
     `AquaGuardian-Setup` → `192.168.4.1` → the 設定 Wi-Fi button — this
     firmware has no separate params page, WiFiManager's default menu is
@@ -2244,10 +2244,16 @@ exact version in code would have gone stale before merge.
     services' Environment tabs (`aquaponics-ingest` and
     `aquaponics-dashboard` — the dashboard also publishes pet-skin
     commands over MQTT, see `render.yaml`). Render redeploys each
-    automatically on save.
+    automatically on save. **Status 2026-12-22: `aquaponics-ingest` done
+    and verified (its log shows `connecting to vc0161fd…emqxsl.com:8883`
+    and `connected; subscribed to aquaponics/+/+/telemetry`);
+    `aquaponics-dashboard` still to be confirmed — until it is, the pet-skin
+    buttons publish to the old, retired broker.**
   - [ ] Verify: `aquaponics-ingest`'s Render logs keep showing telemetry
     with no TLS errors, Supabase tables keep getting new rows, and the
-    dashboard page's values and pet-skin buttons still work.
+    dashboard page's values and pet-skin buttons still work. **Status
+    2026-12-22: telemetry for both boards is landing in Supabase every 120 s
+    via the new broker; the pet-skin buttons have not been re-tested.**
   Independently re-checked before merging (not just trusting the entry
   above): `openssl s_client -showcerts` against the new host shows
   `*.aka.ap-southeast-1.emqxsl.com` ← DigiCert `Encryption Everywhere DV
@@ -2279,3 +2285,35 @@ exact version in code would have gone stale before merge.
   serial monitor. **Gotcha found while building it:** a `secrets.h` line
   written `#define MQTT_HOST = "…"` (with an `=`) does not compile — the
   `=` becomes part of the macro; write `#define MQTT_HOST "…"`.
+* **2026-12-22 (later) — HiveMQ → EMQX cutover done, 9 days before the
+  deadline.** Timeline (Asia/Taipei): board `esp32-aqua-01` flashed and
+  connected to EMQX at 00:56; the `aquaponics-ingest` worker switched at
+  01:02; both boards were then delivering through the new broker
+  (`esp32-aqua-02` from 01:12). The Supabase tables did not need any
+  change — only the broker in the middle moved. The telemetry gap is
+  roughly 00:35–01:03 for board 1 and 01:03–01:12 for board 2, and it
+  cannot be backfilled (the boards publish with `retain = false` and the
+  worker had no subscriber on the new broker yet). What got in the way,
+  so the next migration is quicker:
+  - **A reflash was not enough** — see the portal step above (and the
+    one-time `loadMqttConfig()` workaround that makes it unnecessary for any
+    board still carrying a saved `*.hivemq.cloud` host).
+  - **The setup portal has no 系統設定 button**; the MQTT fields are on the
+    設定 Wi-Fi page (leave the Wi-Fi fields blank). An earlier version of
+    this checklist said otherwise and was corrected.
+  - **`Upload FAILED` with no COM port in Windows was the USB cable** (a
+    bad or charge-only one), not the code. Also: hold nothing on the board while
+    the serial monitor opens — opening it resets the board, and a held BOOT
+    button at that moment drops it into the ROM download mode (`waiting for
+    download`).
+  - **Right after the resets a board can take 15–30 s per MQTT attempt
+    (`rc=-1` / `rc=-4`) before connecting** — most likely a slow TLS
+    handshake over a weak or briefly congested link, not a credential or
+    certificate problem (those show up as `rc=4/5` or `X509 …
+    verification failed` straight away; the broker itself answered in
+    ~2.4 s from a PC). It recovered once left alone; piling on resets
+    probably makes it worse (cause inferred, not proven).
+  Still open: confirm the `aquaponics-dashboard` env vars (above), and
+  delete the temporary `*.hivemq.cloud` migration code in `loadMqttConfig()`
+  once nothing needs it. HiveMQ's account expires by itself on 2026-12-31;
+  nothing to clean up there.
