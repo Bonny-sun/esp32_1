@@ -2314,8 +2314,36 @@ exact version in code would have gone stale before merge.
     verification failed` straight away; the broker itself answered in
     ~2.4 s from a PC). It recovered once left alone; piling on resets
     probably makes it worse (cause inferred, not proven).
-  Still open: re-test the dashboard's pet-skin buttons against the new
-  broker (the one thing not yet exercised end to end), and delete the
-  temporary `*.hivemq.cloud` migration code in `loadMqttConfig()` once
-  nothing needs it. HiveMQ's account expires by itself on 2026-12-31;
-  nothing to clean up there.
+  Still open at that point: re-test the dashboard's pet-skin buttons
+  against the new broker (the one thing not yet exercised end to end), and
+  delete the temporary `*.hivemq.cloud` migration code in
+  `loadMqttConfig()` once nothing needs it (done, see the next entry).
+  HiveMQ's account expires by itself on 2026-12-31; nothing to clean up
+  there.
+* **2026-12-22 (end) — removed the temporary HiveMQ migration code.** With
+  both boards confirmed on EMQX, the `*.hivemq.cloud` check in
+  `loadMqttConfig()` (added a few entries up) is gone, and so is the
+  "(例外：…)" note on its 【4-1】 heading. `loadMqttConfig()` is back to the
+  plain rule: NVS value if one was saved, else the `secrets.h` default.
+  Nothing needs reflashing for this: on a board that is already on EMQX the
+  removed block never triggered (its saved host does not end in
+  `.hivemq.cloud`), so the boards already running the previous firmware
+  behave identically; the change only shows up the next time a board is
+  flashed. **Caveat for any board that is not yet migrated** (a spare, or a
+  new one that once had a HiveMQ host saved through the portal): without this
+  block a reflash alone no longer clears the stale host/user/password, so go
+  through the setup portal (設定 Wi-Fi page, leave the Wi-Fi fields blank,
+  re-type the MQTT password) — or Erase Flash and set Wi-Fi and device ID
+  again. Git history (`a39cfb7`) has the old block if it is ever needed
+  again.
+  **Reconnect behaviour, for the record** (asked right after the cutover):
+  neither a dropped link nor a power cycle can send a board back to HiveMQ.
+  A dropped Wi-Fi/MQTT link is retried from the host/user/password already
+  in RAM (`tickMqtt()`, every `MQTT_RETRY_MS` = 3 s, after `tickWiFi()`
+  brings Wi-Fi back); a reboot re-reads NVS and falls back to the compiled
+  `secrets.h` defaults, and both now point at EMQX. What does **not** heal
+  itself: changed EMQX credentials (update through the portal or reflash),
+  and Wi-Fi down for more than 2 minutes, which opens the setup portal and
+  waits for someone. Cheapest real test: unplug a board for ~10 s, plug it
+  back in without opening the serial monitor (that resets the board again),
+  wait ~3 minutes and look for new rows from that device in Supabase.
