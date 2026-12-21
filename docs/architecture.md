@@ -2222,9 +2222,17 @@ exact version in code would have gone stale before merge.
     Erase Flash (it would also wipe each board's device ID and Wi-Fi).
   - [ ] **Then, on each board, overwrite the stored MQTT settings through
     the setup portal** (hold BOOT within 3 s of power-up → join
-    `AquaGuardian-Setup` → `192.168.4.1` → 系統設定: new MQTT host, port
-    8883, new account, and re-type the password — blank means "keep
-    unchanged", which would keep the old HiveMQ one). Without this step
+    `AquaGuardian-Setup` → `192.168.4.1` → the 設定 Wi-Fi button — this
+    firmware has no separate params page, WiFiManager's default menu is
+    just wifi/info/exit/update and the custom MQTT fields sit on the same
+    page as the Wi-Fi form). Fill the new MQTT host, port 8883, new
+    account, and re-type the password (blank means "keep unchanged",
+    which would keep the old HiveMQ one). **Leave the Wi-Fi network and
+    Wi-Fi password blank**: with an empty SSID `handleWifiSave()` saves
+    only the custom params ("設定已儲存") and the board comes back up on
+    the already-saved Wi-Fi; typing a Wi-Fi password without choosing a
+    network is treated as a password change for the current network.
+    Without this step
     the reflash alone is not enough: `loadMqttConfig()` reads NVS first
     and only falls back to `secrets.h` when nothing was ever saved, and
     both boards had HiveMQ host/user saved through the portal earlier.
