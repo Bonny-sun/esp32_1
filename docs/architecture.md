@@ -2259,3 +2259,23 @@ exact version in code would have gone stale before merge.
   the server certificate expires 2027-07-07 (renewed by the provider, no
   board change needed) and the pinned root expires 2031-11-10, when the
   boards will need one more reflash.
+* **2026-12-22 — a reflash alone now migrates a board off HiveMQ.** The
+  portal step above exists only because `loadMqttConfig()` prefers the
+  host/user/password saved in NVS over the `secrets.h` defaults. Rather
+  than make every board go through the portal, `loadMqttConfig()` now
+  checks the saved host: if it ends in `.hivemq.cloud` it forgets the saved
+  host, port, user **and** password together (a stale HiveMQ password must
+  not be sent to the new broker) and uses the `secrets.h` values instead.
+  So: fill the new `MQTT_HOST/USER/PASS` into the local `include/secrets.h`,
+  reflash, done — Wi-Fi, device ID and pet skin are untouched because only
+  those four keys are removed. A board whose saved host is already the new
+  broker is unaffected, and a board with nothing saved already used
+  `secrets.h`. It is deliberately one-time migration code: delete it once
+  every board is confirmed on the new broker. Checked by compiling
+  (`pio run`) only; not exercised on hardware, since both boards were
+  already moved through the portal. To test it, save the old HiveMQ host
+  through the portal on a board, reflash, and look for the
+  `[CFG] saved MQTT host … is a retired HiveMQ Cloud broker` line in the
+  serial monitor. **Gotcha found while building it:** a `secrets.h` line
+  written `#define MQTT_HOST = "…"` (with an `=`) does not compile — the
+  `=` becomes part of the macro; write `#define MQTT_HOST "…"`.
