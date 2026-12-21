@@ -2336,3 +2336,14 @@ exact version in code would have gone stale before merge.
   re-type the MQTT password) — or Erase Flash and set Wi-Fi and device ID
   again. Git history (`a39cfb7`) has the old block if it is ever needed
   again.
+  **Reconnect behaviour, for the record** (asked right after the cutover):
+  neither a dropped link nor a power cycle can send a board back to HiveMQ.
+  A dropped Wi-Fi/MQTT link is retried from the host/user/password already
+  in RAM (`tickMqtt()`, every `MQTT_RETRY_MS` = 3 s, after `tickWiFi()`
+  brings Wi-Fi back); a reboot re-reads NVS and falls back to the compiled
+  `secrets.h` defaults, and both now point at EMQX. What does **not** heal
+  itself: changed EMQX credentials (update through the portal or reflash),
+  and Wi-Fi down for more than 2 minutes, which opens the setup portal and
+  waits for someone. Cheapest real test: unplug a board for ~10 s, plug it
+  back in without opening the serial monitor (that resets the board again),
+  wait ~3 minutes and look for new rows from that device in Supabase.
