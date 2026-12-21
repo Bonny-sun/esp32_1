@@ -2194,3 +2194,32 @@ exact version in code would have gone stale before merge.
   5. Verify: worker logs show telemetry still landing in Supabase, no
      TLS handshake errors on either board's serial monitor, dashboard
      pages keep updating.
+* **2026-12-21 — HiveMQ → EMQX Cloud migration, in progress.** New broker
+  signed up: EMQX Cloud Serverless, Asia-Pacific region, address
+  `vc0161fd.aka.ap-southeast-1.emqxsl.com:8883`. Checked the new broker's
+  TLS chain as step 2 above said to — **it does NOT chain to ISRG Root
+  X1** (confirmed against the server's actual certificate: subject
+  "DigiCert Global Root CA", valid to 2031-11-10, SHA-256 fingerprint
+  `43:48:A0:E9:44:4C:78:CB:26:5E:05:8D:5E:89:44:B4:D8:4F:96:62:BD:26:DB:
+  25:7F:89:34:A4:43:C7:01:61`), so the CA-pinned path applies. Done so far:
+  - `src/main.cpp`: renamed `HIVEMQ_ROOT_CA` → `MQTT_ROOT_CA`, pinned
+    cert swapped to DigiCert Global Root CA (§1-8); compile-time
+    fallback `MQTT_HOST`/`MQTT_PORT` defaults updated to the new broker.
+  - `include/secrets.h.example` and `worker/.env.example`: `MQTT_HOST`
+    sample value updated (template/doc only — these aren't the real
+    per-machine `secrets.h`/`.env`, which are git-ignored).
+  - `worker/ingest.py`, `worker/test_publish.py`: comments/docstrings
+    de-HiveMQ'd. No code change needed on the Python side — paho-mqtt's
+    `tls_set()` here has no pinned `ca_certs`, so it validates against
+    the OS's default CA trust store, which already trusts DigiCert
+    Global Root CA.
+  Still manual, not done from this session (needs the physical boards
+  and the Render/EMQX dashboards):
+  - Fill real `MQTT_USER`/`MQTT_PASS` into each board's local
+    `include/secrets.h`, then reflash both boards over USB — a CA change
+    needs a rebuild, the WiFiManager portal can't patch that in.
+  - Update `MQTT_HOST`/`MQTT_USER`/`MQTT_PASS` in **both** Render
+    services' Environment tabs (`aquaponics-ingest` and
+    `aquaponics-dashboard` — the dashboard also publishes pet-skin
+    commands over MQTT, see `render.yaml`).
+  - Re-run step 5's verification once both sides are repointed.
