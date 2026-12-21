@@ -11,7 +11,7 @@
 //
 // 程式架構：
 //   一、設定與常數          【1-1】引入函式庫  【1-2】密碼檔 secrets.h  【1-3】腳位  【1-4】寵物冷熱門檻
-//                           【1-5】時間間隔  【1-6】RGB 燈 PWM  【1-7】設定入口網頁  【1-8】HiveMQ 憑證
+//                           【1-5】時間間隔  【1-6】RGB 燈 PWM  【1-7】設定入口網頁  【1-8】MQTT 憑證
 //   二、全域變數            【2-1】硬體與連線物件  【2-2】可被網頁/雲端修改的設定  【2-3】設定網頁欄位
 //                           【2-4】MQTT 主題  【2-5】心情與寵物狀態  【2-6】存檔後延遲重啟旗標
 //   三、共用小工具          【3-1】四捨五入  【3-2】控制 RGB 燈  【3-3】時間字串  【3-4】寵物外觀 ⇄ 文字
@@ -145,43 +145,34 @@ static const char*    AP_PASSWORD      = "aquaguardian";  // >= 8 chars; WPA2 on
 static const int      PIN_CONFIG_BTN   = 0;      // BOOT button — hold 3 s AFTER power-on to force the portal
 static const uint16_t PORTAL_TIMEOUT_S = 180;    // portal auto-closes after this idle time
 
-// ---- 【1-8】HiveMQ Cloud 的信任根憑證（驗證 MQTT TLS 連線用的，不是帳密，可以公開）----
-// HiveMQ Cloud 的伺服器憑證是由 Let's Encrypt 簽發的，憑證鏈是：
-//   *.s1.eu.hivemq.cloud ← Let's Encrypt YR1 ← ISRG Root YR ← ISRG Root X1（最上層的根）
-// 所以這裡放 Let's Encrypt 的根憑證 ISRG Root X1（SHA-256 指紋 96:BC:EC:06:…:BD:DF:08:C6，
-// 有效到 2035 年）。伺服器憑證約 90 天自動換新，但根憑證不變，所以板子不用跟著更新。
-// （曾誤放成 Amazon Root CA 1，板子會報 X509 Certificate verification failed、連不上 MQTT）
-static const char HIVEMQ_ROOT_CA[] = R"EOF(
+// ---- 【1-8】MQTT broker 的信任根憑證（驗證 MQTT TLS 連線用的，不是帳密，可以公開）----
+// 原本接 HiveMQ Cloud 時這裡放的是 Let's Encrypt 的 ISRG Root X1；
+// 換成 EMQX Cloud（vc0161fd.aka.ap-southeast-1.emqxsl.com）後，伺服器憑證改由
+// DigiCert 簽發，憑證鏈最上層是 DigiCert Global Root CA（有效到 2031 年）。
+// 根憑證不會跟著伺服器憑證一起定期更新，所以板子端不用頻繁更新這段。
+// （根憑證對不上會報 X509 Certificate verification failed、連不上 MQTT）
+static const char MQTT_ROOT_CA[] = R"EOF(
 -----BEGIN CERTIFICATE-----
-MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
-TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
-cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
-WhcNMzUwNjA0MTEwNDM4WjBPMQswCQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJu
-ZXQgU2VjdXJpdHkgUmVzZWFyY2ggR3JvdXAxFTATBgNVBAMTDElTUkcgUm9vdCBY
-MTCCAiIwDQYJKoZIhvcNAQEBBQADggIPADCCAgoCggIBAK3oJHP0FDfzm54rVygc
-h77ct984kIxuPOZXoHj3dcKi/vVqbvYATyjb3miGbESTtrFj/RQSa78f0uoxmyF+
-0TM8ukj13Xnfs7j/EvEhmkvBioZxaUpmZmyPfjxwv60pIgbz5MDmgK7iS4+3mX6U
-A5/TR5d8mUgjU+g4rk8Kb4Mu0UlXjIB0ttov0DiNewNwIRt18jA8+o+u3dpjq+sW
-T8KOEUt+zwvo/7V3LvSye0rgTBIlDHCNAymg4VMk7BPZ7hm/ELNKjD+Jo2FR3qyH
-B5T0Y3HsLuJvW5iB4YlcNHlsdu87kGJ55tukmi8mxdAQ4Q7e2RCOFvu396j3x+UC
-B5iPNgiV5+I3lg02dZ77DnKxHZu8A/lJBdiB3QW0KtZB6awBdpUKD9jf1b0SHzUv
-KBds0pjBqAlkd25HN7rOrFleaJ1/ctaJxQZBKT5ZPt0m9STJEadao0xAH0ahmbWn
-OlFuhjuefXKnEgV4We0+UXgVCwOPjdAvBbI+e0ocS3MFEvzG6uBQE3xDk3SzynTn
-jh8BCNAw1FtxNrQHusEwMFxIt4I7mKZ9YIqioymCzLq9gwQbooMDQaHWBfEbwrbw
-qHyGO0aoSCqI3Haadr8faqU9GY/rOPNk3sgrDQoo//fb4hVC1CLQJ13hef4Y53CI
-rU7m2Ys6xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIBBjAPBgNV
-HRMBAf8EBTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umbbjANBgkq
-hkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZL
-ubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ
-3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KK
-NFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5
-ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzqvHu7Ur
-TkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdC
-jNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVc
-oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq
-4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPA
-mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d
-emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
+MIIDrzCCApegAwIBAgIQCDvgVpBCRrGhdWrJWZHHSjANBgkqhkiG9w0BAQUFADBh
+MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3
+d3cuZGlnaWNlcnQuY29tMSAwHgYDVQQDExdEaWdpQ2VydCBHbG9iYWwgUm9vdCBD
+QTAeFw0wNjExMTAwMDAwMDBaFw0zMTExMTAwMDAwMDBaMGExCzAJBgNVBAYTAlVT
+MRUwEwYDVQQKEwxEaWdpQ2VydCBJbmMxGTAXBgNVBAsTEHd3dy5kaWdpY2VydC5j
+b20xIDAeBgNVBAMTF0RpZ2lDZXJ0IEdsb2JhbCBSb290IENBMIIBIjANBgkqhkiG
+9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4jvhEXLeqKTTo1eqUKKPC3eQyaKl7hLOllsB
+CSDMAZOnTjC3U/dDxGkAV53ijSLdhwZAAIEJzs4bg7/fzTtxRuLWZscFs3YnFo97
+nh6Vfe63SKMI2tavegw5BmV/Sl0fvBf4q77uKNd0f3p4mVmFaG5cIzJLv07A6Fpt
+43C/dxC//AH2hdmoRBBYMql1GNXRor5H4idq9Joz+EkIYIvUX7Q6hL+hqkpMfT7P
+T19sdl6gSzeRntwi5m3OFBqOasv+zbMUZBfHWymeMr/y7vrTC0LUq7dBMtoM1O/4
+gdW7jVg/tRvoSSiicNoxBN33shbyTApOB6jtSj1etX+jkMOvJwIDAQABo2MwYTAO
+BgNVHQ8BAf8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUA95QNVbR
+TLtm8KPiGxvDl7I90VUwHwYDVR0jBBgwFoAUA95QNVbRTLtm8KPiGxvDl7I90VUw
+DQYJKoZIhvcNAQEFBQADggEBAMucN6pIExIK+t1EnE9SsPTfrgT1eXkIoyQY/Esr
+hMAtudXH/vTBH1jLuG2cenTnmCmrEbXjcKChzUyImZOMkXDiqw8cvpOp/2PV5Adg
+06O/nVsJ8dWO41P0jmP6P6fbtGbfYmbW0W5BjfIttep3Sp+dWOIrWcBAI+0tKIJF
+PnlUkiaY4IBIqDfv8NZ5YBberOgOzW6sRBc4L0na4UU+Krk2U886UAb3LujEV0ls
+YSEY1QSteDwsOoBrp+uvFRTp2InBuThs4pFsiv9kuXclVzDAGySj4dzp30d8tbQk
+CAUw7C29C79Fv1C5qfPrmAESrciIxpg0X40KPMbp1ZWVbd4=
 -----END CERTIFICATE-----
 )EOF";
 
@@ -1019,7 +1010,7 @@ void setup() {
   // ---- 【10-6】設定 MQTT 連線參數（連線動作本身由 9-3 的 tickMqtt 負責）----
   // TLS：驗證伺服器憑證(見【1-8】)，不是只加密不驗證(setInsecure)了——
   // 如果連不上，先看序列埠有沒有印出 TLS/handshake 相關錯誤。
-  netClient.setCACert(HIVEMQ_ROOT_CA);
+  netClient.setCACert(MQTT_ROOT_CA);
 
   mqtt.setServer(g_mqttHost.c_str(), g_mqttPort);
   mqtt.setCallback(mqttCallback);
