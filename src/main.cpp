@@ -95,7 +95,7 @@
   #warning "include/secrets.h not found — using placeholders. Copy secrets.h.example."
   #define WIFI_SSID   "your-ssid"
   #define WIFI_PASS   "your-pass"
-  #define MQTT_HOST   "xxxx.s1.eu.hivemq.cloud"
+  #define MQTT_HOST   "vc0161fd.aka.ap-southeast-1.emqxsl.com"
   #define MQTT_PORT   8883
   #define MQTT_USER   "esp32"
   #define MQTT_PASS   "your-pass"
