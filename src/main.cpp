@@ -313,7 +313,7 @@ const char* petSkinToString(PetSkin s) {
 // 四、設定的儲存與讀取（NVS）：設定網頁填的資料存進 NVS，斷電重開也還在
 // ============================================================================
 
-// ---- 【4-1】開機時讀取設定：NVS 有存就用存的，沒有就用 secrets.h 的預設值（例外：存的是舊 HiveMQ 主機就改用預設值）----
+// ---- 【4-1】開機時讀取設定：NVS 有存就用存的，沒有就用 secrets.h 的預設值 ----
 // ---- Runtime MQTT config (NVS <- portal, defaults <- secrets.h) --------
 void loadMqttConfig() {
   prefs.begin("aqua", true);                       // read-only
@@ -328,29 +328,6 @@ void loadMqttConfig() {
   g_tempHot  = prefs.getFloat("thi", PET_HOT_DEFAULT);
   g_tempCold = prefs.getFloat("tlo", PET_COLD_DEFAULT);
   prefs.end();
-
-  // 一次性遷移：HiveMQ Cloud Serverless 已於 2026-12-31 停止服務。板子以前用設定網頁
-  // 存過 HiveMQ 的主機/帳號/密碼，燒錄新程式不會清掉它們，所以板子會一直讀舊的而忽略
-  // secrets.h。這裡偵測到記憶體裡存的是 *.hivemq.cloud，就整組丟掉（主機、連接埠、
-  // 帳號、密碼要一起，不然會拿舊帳密去連新伺服器），改用 secrets.h 的預設值。
-  // 只要確認所有板子都已經搬到新伺服器，這一整段就可以刪掉。
-  String hostLower = g_mqttHost;
-  hostLower.toLowerCase();
-  if (hostLower.endsWith(".hivemq.cloud")) {
-    Serial.printf("[CFG] saved MQTT host %s is a retired HiveMQ Cloud broker — "
-                  "dropping the saved host/port/user/pass, using the secrets.h defaults\n",
-                  g_mqttHost.c_str());
-    prefs.begin("aqua", false);                    // writable: forget the stale entries
-    prefs.remove("host");
-    prefs.remove("port");
-    prefs.remove("user");
-    prefs.remove("pass");
-    prefs.end();
-    g_mqttHost = MQTT_HOST;
-    g_mqttPort = MQTT_PORT;
-    g_mqttUser = MQTT_USER;
-    g_mqttPass = MQTT_PASS;
-  }
 }
 
 // ---- 【4-2】使用者在設定網頁按「存檔」時執行：把有填的欄位存進 NVS（沒填的保持不變）----
