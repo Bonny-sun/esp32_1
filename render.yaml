@@ -46,11 +46,12 @@ services:
       - key: STOCK_LINE_CHANNEL_ACCESS_TOKEN
         sync: false
 
-  # ---- NiceGUI dashboard (paid instance; always-on, no cold start) ----
+  # ---- NiceGUI dashboard (free instance; spins down after 15 min idle, ----
+  # ---- next request then takes ~30-60s to wake it back up) ---------------
   - type: web
     name: aquaponics-dashboard
     runtime: python
-    plan: starter
+    plan: free
     rootDir: dashboard
     buildCommand: pip install -r requirements.txt
     startCommand: python app.py
