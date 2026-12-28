@@ -2229,3 +2229,45 @@ exact version in code would have gone stale before merge.
   - [ ] Verify: `aquaponics-ingest`'s Render logs keep showing telemetry
     with no TLS errors, Supabase tables keep getting new rows, and the
     dashboard page's values and pet-skin buttons still work.
+* **2026-12-28 — Piggybacked a third auto-stock-picker job onto this
+  worker: `worker/e_screener_push.py`** ("E主力法人營收" three-line-
+  resonance screener — weekly MACD golden cross + institutional net-buy +
+  revenue growth), same reasoning as `worker/stock_alerts.py` (GitHub
+  Actions' own `schedule` trigger for this job, `.github/workflows/
+  e_screener_push.yml` in that repo, has been commented out by the user in
+  favor of this worker being the one real trigger — only its
+  `workflow_dispatch` is kept as a manual/free backup, so unlike
+  stock_alerts.py there's no second automatic source to race against, and
+  no slot-claim dedup was needed).
+  - Unlike stock_alerts.py, this feature needs **no database** — it's a
+    stateless on-demand scan (yfinance + FinMind + TWSE/TPEx open data),
+    so no new Supabase tables.
+  - Fires once on weekdays, ~09:20 Asia/Taipei (`_E_SCREENER_TIMES` in
+    that file), matching that repo's own disabled cron exactly.
+  - Reuses `STOCK_LINE_CHANNEL_ACCESS_TOKEN` (not a new token) — same LINE
+    OA as the 5-day-MA alert. Disabled entirely if that's unset.
+  - New optional env var: `FINMIND_TOKEN` (added to `aquaponics-ingest` in
+    `render.yaml`, read directly by the vendored `data_fetcher.py` via
+    `os.getenv`). Without it, FinMind falls back to its free anonymous
+    tier (~300 req/hour) and screening may be incomplete on this pool
+    size — same tradeoff that repo's own script already documented.
+  - Since Render only builds this repo (not auto-stock-picker), the
+    screening logic itself (`config.py`, `modules/combo_screener.py`,
+    `modules/week_screener.py`, `modules/data_fetcher.py`,
+    `modules/market_universe.py`, `modules/indicators.py`) is vendored
+    unmodified under `worker/stock_screener/` — see that folder's
+    `VENDORED_FROM.md` for the exact source commit and how to re-sync by
+    hand if the upstream logic ever changes. `streamlit` was added to
+    `worker/requirements.txt` purely for those modules'
+    `@st.cache_data` decorator (no real Streamlit server runs here;
+    confirmed by import-testing `e_screener_push.py` directly — it only
+    prints "No runtime found, using MemoryCacheStorageManager" warnings
+    and falls back to an in-memory cache, exactly as expected).
+  - Wired into `ingest.py` as a fourth daemon thread (alongside MQTT,
+    stock_alerts, and the AI forecast loop), spawned in `main()` right
+    after `stock_alerts.run_stock_alert_loop`.
+  - Still manual: paste the same `FINMIND_TOKEN` value already used in
+    auto-stock-picker's own GitHub Actions secrets into
+    `aquaponics-ingest`'s Render Environment tab (`STOCK_LINE_CHANNEL_
+    ACCESS_TOKEN` is already set there from the stock_alerts.py rollout,
+    nothing new needed for that one).

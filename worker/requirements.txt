@@ -17,3 +17,10 @@ scikit-learn>=1.4
 # forecast job above. See that file's own module docstring.
 yfinance>=0.2.40
 psycopg2-binary>=2.9.9
+
+# For worker/e_screener_push.py and worker/stock_screener/ — another
+# auto-stock-picker job piggybacked the same way. streamlit is only used
+# by the vendored modules for its @st.cache_data decorator (no real
+# Streamlit server runs here); see e_screener_push.py's own module
+# docstring and worker/stock_screener/VENDORED_FROM.md.
+streamlit>=1.35.0
