@@ -2389,3 +2389,12 @@ exact version in code would have gone stale before merge.
     `aquaponics-ingest`'s Render Environment tab (`STOCK_LINE_CHANNEL_
     ACCESS_TOKEN` is already set there from the stock_alerts.py rollout,
     nothing new needed for that one).
+  Merged via #230. **Status 2026-12-29: `FINMIND_TOKEN` set by the owner,
+  then end-to-end verified with a manual run** (Render Shell,
+  `aquaponics-ingest` -> `python e_screener_push.py`, bypasses the
+  weekday/09:20 time check but not the dedup-free design, so it's safe to
+  re-run): scanned the pool, found qualifying tickers, and the formatted
+  LINE push arrived correctly on the shared stock-alert OA (七檔，依量能
+  由高到低排序). The weekday 09:20 Asia/Taipei schedule itself has not
+  been observed firing on its own yet — this only confirms the scan +
+  push logic, not the scheduler's own timing.
