@@ -19,7 +19,7 @@
   五、MQTT 連線事件       【5-1】連上後訂閱   【5-2】斷線   【5-3】收到訊息
   六、AI 預測排程         【6-1】跑一次預測   【6-2】每 30 分鐘重複
   七、程式入口 main()     【7-1】建立 MQTT client
-                          【7-2】連線並啟動三條工作線(MQTT／股票警示／AI預測)
+                          【7-2】連線並啟動四條工作線(MQTT／股票警示／E篩選推播／AI預測)
 
 備註：
   多存一個感測欄位 ........ 【4-2】(另外還要改資料庫 sql/ 與前端)
@@ -28,6 +28,7 @@
   改預測頻率 .............. 【6-2】的 FORECAST_INTERVAL_S
   改 MQTT 訂閱主題 ......... 【1-2】的 MQTT_TOPIC
   股票警示（另一個 app）... stock_alerts.py，獨立檔案，見該檔案自己的說明
+  E篩選推播（另一個 app）.. e_screener_push.py，獨立檔案，見該檔案自己的說明
 
 ╚════════════════════════════════════════════════════════════════════════════╝
 
@@ -96,6 +97,7 @@ from supabase import create_client
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
 import baseline  # noqa: E402
+import e_screener_push  # noqa: E402
 import stock_alerts  # noqa: E402
 
 # ============================================================================
@@ -412,6 +414,8 @@ def main() -> int:
     # 開機流程：建立 MQTT client -> 設定帳密/TLS -> 掛上 callback -> 連線 ->
     # 背景執行緒跑 MQTT 網路迴圈(loop_start) -> 另一條背景執行緒跑股票警示
     # 排程(stock_alerts.run_stock_alert_loop,平日約9:13/12:13,見該檔案) ->
+    # 再一條背景執行緒跑E篩選推播排程(e_screener_push.run_e_screener_loop,
+    # 平日約9:20,見該檔案) ->
     # 主執行緒跑 AI 預測排程(run_forecast_loop,每30分鐘一次,見上方)，往後
     # 每筆 MQTT 訊息都觸發 on_message -> handle_payload()。
     # ---- 【7-1】建立 MQTT client：設定帳密、TLS 加密、掛上第五項的三個事件函式 ----
@@ -428,6 +432,7 @@ def main() -> int:
     client.connect(MQTT_HOST, MQTT_PORT, keepalive=45)
     client.loop_start()                   # MQTT network loop in its own thread
     threading.Thread(target=stock_alerts.run_stock_alert_loop, daemon=True).start()
+    threading.Thread(target=e_screener_push.run_e_screener_loop, daemon=True).start()
     print(f"[boot] forecast cycle every {FORECAST_INTERVAL_S}s, starting now", flush=True)
     run_forecast_loop()                   # blocks the main thread forever
     return 0
