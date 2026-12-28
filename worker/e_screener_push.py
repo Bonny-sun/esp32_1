@@ -77,7 +77,7 @@ except ImportError:
 # changes needed in the vendored copies.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "stock_screener"))
 
-from config import STOCK_POOL, STOCK_NAMES, STOCK_CATEGORY  # noqa: E402
+from config import STOCK_CATEGORY, STOCK_NAMES, STOCK_POOL  # noqa: E402
 from modules.combo_screener import run_combo_screener  # noqa: E402
 
 STOCK_LINE_TOKEN = os.environ.get("STOCK_LINE_CHANNEL_ACCESS_TOKEN", "")
@@ -109,7 +109,7 @@ def _build_extra_pool() -> list:
         surge_df = get_volume_surge_candidates(exclude_tickers=set(STOCK_POOL))
         if surge_df.empty:
             return []
-        STOCK_NAMES.update(dict(zip(surge_df["ticker"], surge_df["name"])))
+        STOCK_NAMES.update(dict(zip(surge_df["ticker"], surge_df["name"], strict=False)))
         for t in surge_df["ticker"]:
             STOCK_CATEGORY.setdefault(t, "🔥爆量股")
         return surge_df["ticker"].tolist()

@@ -97,8 +97,8 @@ from supabase import create_client
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
 import baseline  # noqa: E402
-import stock_alerts  # noqa: E402
 import e_screener_push  # noqa: E402
+import stock_alerts  # noqa: E402
 
 # ============================================================================
 # 一、設定與常數：程式啟動時先把「連去哪、用什麼帳密」準備好

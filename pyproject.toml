@@ -3,7 +3,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
-extend-exclude = [".pio", "tools"]
+extend-exclude = [".pio", "tools", "worker/stock_screener"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
