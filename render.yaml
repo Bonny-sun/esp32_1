@@ -45,6 +45,12 @@ services:
         sync: false
       - key: STOCK_LINE_CHANNEL_ACCESS_TOKEN
         sync: false
+      # optional: worker/e_screener_push.py — another auto-stock-picker job,
+      # reusing STOCK_LINE_CHANNEL_ACCESS_TOKEN above (no separate token).
+      # Leave unset to keep FinMind on its free anonymous tier; see that
+      # file's own module docstring.
+      - key: FINMIND_TOKEN
+        sync: false
 
   # ---- NiceGUI dashboard (free instance; spins down after 15 min idle, ----
   # ---- next request then takes ~30-60s to wake it back up) ---------------
