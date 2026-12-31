@@ -2407,3 +2407,16 @@ exact version in code would have gone stale before merge.
   set by `_build_extra_pool()` before the scan runs). No new data fetch
   needed — purely a formatting change. Verified with a local call to
   `_build_message()` against fake rows.
+* **2026-12-31 (later) — Mark a "hot sector" in the E-screener LINE
+  message with 🟡, since LINE's plain-text broadcast has no font color.**
+  The owner asked for yellow text on any line whose stock shares a
+  category with another on the same day's list, to flag a sector getting
+  multiple hits at once. `_build_message()` now counts each row's base
+  category (`STOCK_CATEGORY[ticker]`, ignoring the "龍頭"/"前三大" leader
+  suffix so two leader/non-leader stocks in the same sector still count
+  as the same category, and ignoring unknown `"-"` categories, which
+  aren't a real sector) and prefixes `🟡` on any line whose category
+  appears 2+ times. Verified with a local call to `_build_message()`
+  against fake rows covering: two same-category stocks (with different
+  leader labels), one distinct-category stock, and one unknown-category
+  stock — only the first two got marked.
