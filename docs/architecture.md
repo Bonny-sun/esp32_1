@@ -2424,3 +2424,19 @@ exact version in code would have gone stale before merge.
   before the category, not the start of the line.** Was `🟡(1) 2330 台積電
   AI半導體 龍頭`; now `(1) 2330 台積電 🟡AI半導體 龍頭` — the owner wanted
   it reading as "this category" rather than "this whole line."
+* **2026-12-31 (end) — Known limitation, deliberately deferred: a
+  volume-surge candidate ("🔥爆量股") can't show its real industry
+  category too.** The owner asked; investigated and explained, no code
+  changed. `"🔥爆量股"` (set by `_build_extra_pool()` in
+  `worker/e_screener_push.py`) *replaces* the category field rather than
+  supplementing it, because there's no real category to supplement it
+  with: `get_volume_surge_candidates()`'s data source
+  (`fetch_twse_snapshot()`/`fetch_tpex_snapshot()` in
+  `worker/stock_screener/modules/market_universe.py`, vendored from
+  auto-stock-picker) is TWSE/TPEx's daily full-market snapshot, which
+  only has ticker/name/market/close/pct_change/volume/amount — no
+  industry field at all. Showing both would need a new data source (e.g.
+  TWSE's open-data company-industry API) wired into `market_universe.py`
+  upstream in auto-stock-picker, then re-vendored here — out of scope for
+  now; the owner has been told and is tracking it on that project's own
+  side if it's ever picked up.
