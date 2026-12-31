@@ -2398,3 +2398,12 @@ exact version in code would have gone stale before merge.
   由高到低排序). The weekday 09:20 Asia/Taipei schedule itself has not
   been observed firing on its own yet — this only confirms the scan +
   push logic, not the scheduler's own timing.
+* **2026-12-31 — Added each ticker's category (類別) to the E-screener LINE
+  message, right after its name.** `_build_message()` in
+  `worker/e_screener_push.py` now also prints `r["類別"]` — the field
+  `combo_screener.py`'s own `analyze_combo()` already computes (category
+  + leader label from `config.py`'s `STOCK_CATEGORY`/`STOCK_LEADER`, or
+  `"🔥爆量股"` for a today's-volume-surge ticker not in the fixed pool,
+  set by `_build_extra_pool()` before the scan runs). No new data fetch
+  needed — purely a formatting change. Verified with a local call to
+  `_build_message()` against fake rows.
