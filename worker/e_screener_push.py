@@ -121,7 +121,9 @@ def _build_extra_pool() -> list:
 def _build_message(rows: list) -> str:
     blocks = [f"🧪 E主力法人營收 — 量能達標股（{datetime.now(_TAIPEI_TZ).strftime('%Y-%m-%d')}）"]
     for i, r in enumerate(rows, 1):
-        blocks.append(f"({i}) {_ticker_code(r['ticker'])} {r['name']}　量能 ×{r['vol_ratio']:.1f}")
+        blocks.append(
+            f"({i}) {_ticker_code(r['ticker'])} {r['name']} {r['類別']}　量能 ×{r['vol_ratio']:.1f}"
+        )
     return "\n".join(blocks)
 
 
