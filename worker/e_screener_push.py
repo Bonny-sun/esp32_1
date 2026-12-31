@@ -119,10 +119,23 @@ def _build_extra_pool() -> list:
 
 
 def _build_message(rows: list) -> str:
+    """LINE's plain-text broadcast has no font color, so a "hot sector"
+    (2+ stocks on today's list sharing the same base category — ignoring
+    the "龍頭"/"前三大" leader suffix, and ignoring unknown "-" categories,
+    which aren't a real sector) is marked with a 🟡 prefix instead of
+    actual yellow text."""
+    cat_counts: dict[str, int] = {}
+    for r in rows:
+        cat = STOCK_CATEGORY.get(r["ticker"], "-")
+        if cat != "-":
+            cat_counts[cat] = cat_counts.get(cat, 0) + 1
+
     blocks = [f"🧪 E主力法人營收 — 量能達標股（{datetime.now(_TAIPEI_TZ).strftime('%Y-%m-%d')}）"]
     for i, r in enumerate(rows, 1):
+        cat = STOCK_CATEGORY.get(r["ticker"], "-")
+        mark = "🟡" if cat_counts.get(cat, 0) >= 2 else ""
         blocks.append(
-            f"({i}) {_ticker_code(r['ticker'])} {r['name']} {r['類別']}　量能 ×{r['vol_ratio']:.1f}"
+            f"{mark}({i}) {_ticker_code(r['ticker'])} {r['name']} {r['類別']}　量能 ×{r['vol_ratio']:.1f}"
         )
     return "\n".join(blocks)
 
