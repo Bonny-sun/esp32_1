@@ -2420,3 +2420,7 @@ exact version in code would have gone stale before merge.
   against fake rows covering: two same-category stocks (with different
   leader labels), one distinct-category stock, and one unknown-category
   stock — only the first two got marked.
+* **2026-12-31 (later still) — Moved the 🟡 hot-sector mark to right
+  before the category, not the start of the line.** Was `🟡(1) 2330 台積電
+  AI半導體 龍頭`; now `(1) 2330 台積電 🟡AI半導體 龍頭` — the owner wanted
+  it reading as "this category" rather than "this whole line."
